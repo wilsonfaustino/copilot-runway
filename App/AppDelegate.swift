@@ -159,6 +159,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         showPopover(from: button)
       case .upToDate(let currentVersion):
         showAlert(message: "Copilot Runway is up to date.", information: "Version \(currentVersion) is the newest version.")
+      case .needsNewerMacOS(let version, let requiredMajor):
+        showAlert(
+          message: "The latest version needs a newer macOS.",
+          information: "Version \(version) needs macOS \(requiredMajor) or later."
+        )
       case .failed:
         showAlert(message: "Could not check for updates.", information: "Check your connection and try again.")
       }

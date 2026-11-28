@@ -418,9 +418,22 @@ final class UsageStore {
       return .failed
     }
     do {
-      let newerVersion = try await ReleaseCheck.fetchNewerVersion(currentVersion: currentVersion)
-      availableVersion = newerVersion
-      return newerVersion.map { .newer($0) } ?? .upToDate(currentVersion)
+      let systemMajorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+      let releaseStatus = try await ReleaseCheck.fetchReleaseStatus(
+        currentVersion: currentVersion, systemMajorVersion: systemMajorVersion
+      )
+      switch releaseStatus {
+      case .newer(let version):
+        availableVersion = version
+        return .newer(version)
+      case .needsNewerMacOS(let version, let requiredMajor):
+        // Homebrew refuses a cask that needs a newer macOS, so hide the update notice.
+        availableVersion = nil
+        return .needsNewerMacOS(version: version, requiredMajor: requiredMajor)
+      case .upToDate:
+        availableVersion = nil
+        return .upToDate(currentVersion)
+      }
     } catch {
       // Offline, rate limited or no release yet: keep the last result.
       return .failed
@@ -431,5 +444,6 @@ final class UsageStore {
 enum UpdateCheckResult {
   case newer(String)
   case upToDate(String)
+  case needsNewerMacOS(version: String, requiredMajor: Int)
   case failed
 }

@@ -6,17 +6,15 @@ public enum ReleaseCheck {
   static let latestReleaseURL = URL(string: "https://api.github.com/repos/wilsonfaustino/copilot-runway/releases/latest")!
   public static let upgradeCommand = "brew upgrade --cask copilot-runway"
 
-  // Returns the newer version, or nil when the running version is current.
   // Throws on any network, status or decode failure, so the caller can keep its last result.
-  public static func fetchNewerVersion(currentVersion: String) async throws -> String? {
+  public static func fetchReleaseStatus(currentVersion: String, systemMajorVersion: Int) async throws -> ReleaseStatus {
     let session = URLSession(configuration: .ephemeral)
     defer { session.finishTasksAndInvalidate() }
     let (data, response) = try await session.data(for: makeRequest())
     guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
       throw URLError(.badServerResponse)
     }
-    guard let latestTag = latestTag(from: data) else { throw URLError(.cannotParseResponse) }
-    return newerVersion(latestTag: latestTag, currentVersion: currentVersion)
+    return try releaseStatus(responseData: data, currentVersion: currentVersion, systemMajorVersion: systemMajorVersion)
   }
 
   public static func makeRequest() -> URLRequest {
@@ -25,8 +23,37 @@ public enum ReleaseCheck {
     return request
   }
 
-  public static func latestTag(from data: Data) -> String? {
-    try? JSONDecoder().decode(LatestRelease.self, from: data).tagName
+  public static func latestRelease(from data: Data) -> LatestRelease? {
+    try? JSONDecoder().decode(LatestRelease.self, from: data)
+  }
+
+  public static func releaseStatus(responseData: Data, currentVersion: String, systemMajorVersion: Int) throws -> ReleaseStatus {
+    guard let latestRelease = latestRelease(from: responseData) else { throw URLError(.cannotParseResponse) }
+    return releaseStatus(
+      latestTag: latestRelease.tagName,
+      releaseNotes: latestRelease.body,
+      currentVersion: currentVersion,
+      systemMajorVersion: systemMajorVersion
+    )
+  }
+
+  // A release whose notes have no "Requires macOS N" line counts as installable, because
+  // releases up to 0.4.0 have no such line.
+  public static func releaseStatus(
+    latestTag: String, releaseNotes: String?, currentVersion: String, systemMajorVersion: Int
+  ) -> ReleaseStatus {
+    guard let newerVersion = newerVersion(latestTag: latestTag, currentVersion: currentVersion) else { return .upToDate }
+    if let requiredMajor = releaseNotes.flatMap(requiredMacOSMajor), requiredMajor > systemMajorVersion {
+      return .needsNewerMacOS(version: newerVersion, requiredMajor: requiredMajor)
+    }
+    return .newer(version: newerVersion)
+  }
+
+  // Release notes say "Requires macOS 26 (Tahoe) or later." The first match wins, because
+  // later sentences can name older macOS versions.
+  static func requiredMacOSMajor(releaseNotes: String) -> Int? {
+    guard let match = releaseNotes.firstMatch(of: #/Requires macOS (\d+)/#) else { return nil }
+    return Int(match.1)
   }
 
   // Returns the tag without its leading "v" when it is newer than the current version.
@@ -66,10 +93,18 @@ public enum ReleaseCheck {
   }
 }
 
-private struct LatestRelease: Decodable {
-  let tagName: String
+public enum ReleaseStatus: Equatable, Sendable {
+  case upToDate
+  case newer(version: String)
+  case needsNewerMacOS(version: String, requiredMajor: Int)
+}
+
+public struct LatestRelease: Decodable {
+  public let tagName: String
+  public let body: String?
 
   enum CodingKeys: String, CodingKey {
     case tagName = "tag_name"
+    case body
   }
 }
