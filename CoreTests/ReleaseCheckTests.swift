@@ -41,16 +41,89 @@ func unparsableVersionIsNotAnUpdate(garbage: String) {
   #expect(ReleaseCheck.newerVersion(latestTag: "v9.9.9", currentVersion: garbage) == nil)
 }
 
-@Test func decodesTagFromReleaseFixture() throws {
+@Test func decodesTagAndNotesFromReleaseFixture() throws {
   let data = try Data(contentsOf: latestReleaseFixture)
-  let latestTag = try #require(ReleaseCheck.latestTag(from: data))
-  #expect(latestTag == "v0.1.2")
-  #expect(ReleaseCheck.newerVersion(latestTag: latestTag, currentVersion: "0.1.1") == "0.1.2")
+  let latestRelease = try #require(ReleaseCheck.latestRelease(from: data))
+  #expect(latestRelease.tagName == "v0.1.2")
+  #expect(latestRelease.body == "## Copilot Runway 0.1.2\n\nRequires macOS 26 (Tahoe) or later.\n")
 }
 
-@Test func releaseWithoutTagNameHasNoTag() {
-  #expect(ReleaseCheck.latestTag(from: Data(#"{"name": "Copilot Runway 0.1.2"}"#.utf8)) == nil)
-  #expect(ReleaseCheck.latestTag(from: Data("not json".utf8)) == nil)
+@Test func releaseWithoutTagNameDoesNotDecode() {
+  #expect(ReleaseCheck.latestRelease(from: Data(#"{"name": "Copilot Runway 0.1.2"}"#.utf8)) == nil)
+  #expect(ReleaseCheck.latestRelease(from: Data("not json".utf8)) == nil)
+}
+
+@Test func releaseWithoutNotesDecodes() throws {
+  let latestRelease = try #require(ReleaseCheck.latestRelease(from: Data(#"{"tag_name": "v0.1.2", "body": null}"#.utf8)))
+  #expect(latestRelease.tagName == "v0.1.2")
+  #expect(latestRelease.body == nil)
+}
+
+let tahoeReleaseNotes = """
+  ## Copilot Runway 1.6.0
+
+  Requires macOS 26 (Tahoe) or later.
+
+  sha256: 538c7cfa28ef6d2a73b7694ee5e8e0f84c052ccd31345f1262b7d724068143cb
+  """
+
+@Test func newerReleaseForThisMacIsOffered() {
+  let status = ReleaseCheck.releaseStatus(
+    latestTag: "v1.6.0", releaseNotes: tahoeReleaseNotes, currentVersion: "1.5.0", systemMajorVersion: 26
+  )
+  #expect(status == .newer(version: "1.6.0"))
+}
+
+@Test func releaseThatNeedsNewerMacOSIsNotOffered() {
+  let releaseNotes = "## Copilot Runway 1.7.0\n\nRequires macOS 27 (Future) or later.\n"
+  let status = ReleaseCheck.releaseStatus(
+    latestTag: "v1.7.0", releaseNotes: releaseNotes, currentVersion: "1.6.0", systemMajorVersion: 26
+  )
+  #expect(status == .needsNewerMacOS(version: "1.7.0", requiredMajor: 27))
+}
+
+@Test func boldRequirementLineIsRead() {
+  let releaseNotes = "**Requires macOS 15 (Sequoia) or later.** If you use macOS 14 (Sonoma), stay on 0.4.0."
+  #expect(
+    ReleaseCheck.releaseStatus(latestTag: "v0.5.0", releaseNotes: releaseNotes, currentVersion: "0.4.0", systemMajorVersion: 14)
+      == .needsNewerMacOS(version: "0.5.0", requiredMajor: 15)
+  )
+  #expect(
+    ReleaseCheck.releaseStatus(latestTag: "v0.5.0", releaseNotes: releaseNotes, currentVersion: "0.4.0", systemMajorVersion: 15)
+      == .newer(version: "0.5.0")
+  )
+}
+
+@Test func firstRequirementInTheNotesWins() {
+  let releaseNotes = "Requires macOS 26 (Tahoe) or later. Versions up to 1.3.0 ran on macOS 15 (Sequoia)."
+  #expect(
+    ReleaseCheck.releaseStatus(latestTag: "v1.4.0", releaseNotes: releaseNotes, currentVersion: "1.3.0", systemMajorVersion: 15)
+      == .needsNewerMacOS(version: "1.4.0", requiredMajor: 26)
+  )
+  #expect(
+    ReleaseCheck.releaseStatus(latestTag: "v1.4.0", releaseNotes: releaseNotes, currentVersion: "1.3.0", systemMajorVersion: 26)
+      == .newer(version: "1.4.0")
+  )
+}
+
+@Test(arguments: [nil, "", "## Copilot Runway 0.4.0\n\nsha256: 1234", "Requires macOS Tahoe or later."])
+func releaseWithoutRequirementIsOffered(releaseNotes: String?) {
+  let status = ReleaseCheck.releaseStatus(
+    latestTag: "v0.4.0", releaseNotes: releaseNotes, currentVersion: "0.3.0", systemMajorVersion: 14
+  )
+  #expect(status == .newer(version: "0.4.0"))
+}
+
+@Test func currentReleaseIsUpToDateWhateverItRequires() {
+  let releaseNotes = "Requires macOS 27 (Future) or later."
+  #expect(
+    ReleaseCheck.releaseStatus(latestTag: "v1.6.0", releaseNotes: releaseNotes, currentVersion: "1.6.0", systemMajorVersion: 26)
+      == .upToDate
+  )
+  #expect(
+    ReleaseCheck.releaseStatus(latestTag: "v1.6.0", releaseNotes: tahoeReleaseNotes, currentVersion: "1.6.0", systemMajorVersion: 26)
+      == .upToDate
+  )
 }
 
 @Test func releaseRequestSendsNoAuthorizationHeader() {
