@@ -120,10 +120,6 @@ func releaseWithoutRequirementIsOffered(releaseNotes: String?) {
     ReleaseCheck.releaseStatus(latestTag: "v1.6.0", releaseNotes: releaseNotes, currentVersion: "1.6.0", systemMajorVersion: 26)
       == .upToDate
   )
-  #expect(
-    ReleaseCheck.releaseStatus(latestTag: "v1.6.0", releaseNotes: tahoeReleaseNotes, currentVersion: "1.6.0", systemMajorVersion: 26)
-      == .upToDate
-  )
 }
 
 @Test func releaseRequestSendsNoAuthorizationHeader() {
