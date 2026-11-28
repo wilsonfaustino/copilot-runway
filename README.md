@@ -590,7 +590,9 @@ in the same PR. Then:
    edit notes, publish or touch tags.
 
 3. Edit the draft release notes and click Publish. The sha256 in the draft notes is for the
-   ad-hoc zip, so replace it. The `verify` job runs on macOS first. It downloads the zip and
+   ad-hoc zip, so replace it. Keep the line `Requires macOS N (<Name>) or later.` in the notes.
+   The app reads it and does not offer an update that this Mac cannot install.
+   The `verify` job runs on macOS first. It downloads the zip and
    fails unless the app passes `codesign --verify --deep --strict`, has `TeamIdentifier=PX9G95LY8C`,
    passes `xcrun stapler validate`, and `spctl` reports `Notarized Developer ID` (a warning
    only if the runner has Gatekeeper assessments off). If it fails, upload the notarized zip
