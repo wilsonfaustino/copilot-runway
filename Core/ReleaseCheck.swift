@@ -14,13 +14,7 @@ public enum ReleaseCheck {
     guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
       throw URLError(.badServerResponse)
     }
-    guard let latestRelease = latestRelease(from: data) else { throw URLError(.cannotParseResponse) }
-    return releaseStatus(
-      latestTag: latestRelease.tagName,
-      releaseNotes: latestRelease.body,
-      currentVersion: currentVersion,
-      systemMajorVersion: systemMajorVersion
-    )
+    return try releaseStatus(responseData: data, currentVersion: currentVersion, systemMajorVersion: systemMajorVersion)
   }
 
   public static func makeRequest() -> URLRequest {
@@ -31,6 +25,16 @@ public enum ReleaseCheck {
 
   public static func latestRelease(from data: Data) -> LatestRelease? {
     try? JSONDecoder().decode(LatestRelease.self, from: data)
+  }
+
+  public static func releaseStatus(responseData: Data, currentVersion: String, systemMajorVersion: Int) throws -> ReleaseStatus {
+    guard let latestRelease = latestRelease(from: responseData) else { throw URLError(.cannotParseResponse) }
+    return releaseStatus(
+      latestTag: latestRelease.tagName,
+      releaseNotes: latestRelease.body,
+      currentVersion: currentVersion,
+      systemMajorVersion: systemMajorVersion
+    )
   }
 
   // A release whose notes have no "Requires macOS N" line counts as installable, because

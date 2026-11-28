@@ -48,6 +48,18 @@ func unparsableVersionIsNotAnUpdate(garbage: String) {
   #expect(latestRelease.body == "## Copilot Runway 0.1.2\n\nRequires macOS 26 (Tahoe) or later.\n")
 }
 
+@Test func releaseResponseNamesTheMacOSItNeeds() throws {
+  let data = try Data(contentsOf: latestReleaseFixture)
+  let status = try ReleaseCheck.releaseStatus(responseData: data, currentVersion: "0.1.1", systemMajorVersion: 25)
+  #expect(status == .needsNewerMacOS(version: "0.1.2", requiredMajor: 26))
+}
+
+@Test func unparsableReleaseResponseThrows() {
+  #expect(throws: URLError.self) {
+    try ReleaseCheck.releaseStatus(responseData: Data("not json".utf8), currentVersion: "0.1.1", systemMajorVersion: 26)
+  }
+}
+
 @Test func releaseWithoutTagNameDoesNotDecode() {
   #expect(ReleaseCheck.latestRelease(from: Data(#"{"name": "Copilot Runway 0.1.2"}"#.utf8)) == nil)
   #expect(ReleaseCheck.latestRelease(from: Data("not json".utf8)) == nil)
