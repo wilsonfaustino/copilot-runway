@@ -166,13 +166,11 @@ public enum PriceTable {
     "gemini-3.8-flash": ModelPrice(
       standard: TokenRates(input: 0.75, cachedInput: 0.075, cacheWrite: 0, output: 3.75)
     ),
-    // Promotional rate until December 1, 2026.
     "gemini-4-argon": ModelPrice(
-      standard: TokenRates(input: 2.00, cachedInput: 0.10, cacheWrite: 0, output: 10.00)
+      standard: TokenRates(input: 4.00, cachedInput: 0.20, cacheWrite: 0, output: 20.00)
     ),
-    // Promotional rate until December 1, 2026. Then 4.00 / 0.20 / 20.00.
     "gemini-4-carbon": ModelPrice(
-      standard: TokenRates(input: 2.00, cachedInput: 0.10, cacheWrite: 0, output: 10.00)
+      standard: TokenRates(input: 4.00, cachedInput: 0.20, cacheWrite: 0, output: 20.00)
     ),
     "gemini-4-hydrogen": ModelPrice(
       standard: TokenRates(input: 1.50, cachedInput: 0.075, cacheWrite: 0, output: 7.50)
