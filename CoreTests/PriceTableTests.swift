@@ -107,10 +107,10 @@ import Testing
 
 @Test func bundledGoogleMicrosoftXAIAndMoonshotPricesMatchGitHubTable() {
   #expect(PriceTable.bundled["gemini-4-argon"] == ModelPrice(
-    standard: TokenRates(input: 2.00, cachedInput: 0.10, cacheWrite: 0, output: 10.00)
+    standard: TokenRates(input: 4.00, cachedInput: 0.20, cacheWrite: 0, output: 20.00)
   ))
   #expect(PriceTable.bundled["gemini-4-carbon"] == ModelPrice(
-    standard: TokenRates(input: 2.00, cachedInput: 0.10, cacheWrite: 0, output: 10.00)
+    standard: TokenRates(input: 4.00, cachedInput: 0.20, cacheWrite: 0, output: 20.00)
   ))
   #expect(PriceTable.bundled["gemini-4-hydrogen"] == ModelPrice(
     standard: TokenRates(input: 1.50, cachedInput: 0.075, cacheWrite: 0, output: 7.50)

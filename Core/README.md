@@ -739,8 +739,8 @@ Bundled rates, in USD per 1 million tokens, from GitHub's
 | `claude-fable-5.2` | Default, no tier | 8.00 | 0.20 | 10.00 | 40.00 |
 | `gemini-3.7-flash` | Default, no tier | 0.75 | 0.075 | 0 | 3.75 |
 | `gemini-3.8-flash` | Default, no tier | 0.75 | 0.075 | 0 | 3.75 |
-| `gemini-4-argon` | Default, no tier | 2.00 | 0.10 | 0 | 10.00 |
-| `gemini-4-carbon` | Default, no tier | 2.00 | 0.10 | 0 | 10.00 |
+| `gemini-4-argon` | Default, no tier | 4.00 | 0.20 | 0 | 20.00 |
+| `gemini-4-carbon` | Default, no tier | 4.00 | 0.20 | 0 | 20.00 |
 | `gemini-4-hydrogen` | Default, no tier | 1.50 | 0.075 | 0 | 7.50 |
 | `gemini-4-neon` | Default, no tier | 3.00 | 0.15 | 0 | 15.00 |
 | `mai-code-1.1-flash` | Default, no tier | 0.20 | 0.02 | 0 | 1.20 |
@@ -774,8 +774,8 @@ Bundled rates, in USD per 1 million tokens, from GitHub's
   Pi stores per message costs that match this rule exactly.
 - Credits are computed per message and then summed per model, because the tier depends on each request.
 - The Gemini 3.7 Flash and Gemini 3.8 Flash rates are promotional "through December 31, 2026"
-  (footnote on the same page). The Gemini 4 Argon rate is promotional "until December 1, 2026".
-  The Gemini 4 Carbon rate is promotional "until December 1, 2026", then 4.00 / 0.20 / 20.00.
+  (footnote on the same page). The Gemini 4 Argon and Gemini 4 Carbon promotional rates ended on
+  December 1, 2026. Both are 4.00 / 0.20 / 20.00 since then.
   The MAI Code 2 and MAI Code 2 Flash rates are promotional "until May 17, 2027", then 1.00 / 0.05 / 5.00
   and 0.10 / 0.01 / 0.50.
   GitHub lists no cache write rate for Google models, so it is 0. Pi records 0 cache write tokens for Gemini 3.8 Flash.
