@@ -102,6 +102,10 @@ format to the same folder. Checked on CLI 1.0.105 and app 1.1.34 (embedded CLI 1
   - `data.model.id`, `data.model.providerID`
   - `data.tokens.input`, `data.tokens.output`, `data.tokens.reasoning`,
     `data.tokens.cache.read`, `data.tokens.cache.write`
+- OpenCode 2.x table `session_part`: `message_id` (the `session_message.id`), `session_id`, `ordinal` (order in
+  the message), `type`, `data` (JSON). Since 2026-11-24, OpenCode writes tool calls here, not in `data.content`.
+  Older messages keep their inline tool calls and have no `session_part` rows. Older databases have no
+  `session_part` table.
 - OpenCode 1.x table `message`: `id`, `session_id`, `time_created` (ms), `data` (JSON) with
   `data.role = 'assistant'`, `data.providerID`, `data.modelID`, and the same `data.tokens` shape.
   2.x stops writing this table but keeps the old rows. The parser does not read this table.
@@ -186,6 +190,8 @@ to the priced models in `Credits.byModel`.
   `type: "tool"`: `name`, `state.input.path` (2.x) or `state.input.filePath` (1.x copies), and
   `state.input.command`. A `patch` call becomes one tool call per file in `state.metadata.files[].file`.
   A patch without metadata (16 of 217 in our data, all with `state.status = "error"`) has no file path.
+  The parser also reads the `session_part` rows with `type = 'tool'`, in `ordinal` order. Their `data` has the
+  same fields as the inline items. The parser reads `session_part` only when the table exists.
 - Copilot CLI and app: only `user.message` starts a turn. Usage records and `assistant.message` events
   join the turn of the last `user.message` before them, in file order. Tool calls are
   `assistant.message.data.toolRequests[]`: `name`, `arguments.path`, `arguments.command`. `tool.execution_start`

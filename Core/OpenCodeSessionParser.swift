@@ -60,6 +60,21 @@ public enum OpenCodeSessionParser {
     ORDER BY message.id, tool.key, patchFile.key
     """
 
+  // Since 2026-11-24, OpenCode writes tool calls to session_part, not to data.content. Same columns as toolCallQuery.
+  static let partToolCallQuery = """
+    SELECT message.id, json_extract(part.data, '$.name'),
+      coalesce(json_extract(patchFile.value, '$.file'), json_extract(part.data, '$.state.input.path'),
+        json_extract(part.data, '$.state.input.filePath')),
+      json_extract(part.data, '$.state.input.command')
+    FROM session_part AS part
+      JOIN session_message AS message ON message.id = part.message_id
+      LEFT JOIN json_each(json_extract(part.data, '$.state.metadata.files')) AS patchFile
+    WHERE message.time_created >= ?1
+      AND message.type = 'assistant'
+      AND part.type = 'tool'
+    ORDER BY message.id, part.ordinal, patchFile.key
+    """
+
   // OpenCode session ids with their parent id, for every session in session_v2 and not only those with usage in the
   // cycle, so a subagent still folds into its root when a session in between has no usage left. Reads ids only.
   public static func parentSessions(inDirectory directory: URL = dataDirectory) throws -> [String: String] {
@@ -122,11 +137,15 @@ public enum OpenCodeSessionParser {
     let cycleStartMilliseconds = Int64(cycleStart.timeIntervalSince1970 * 1000)
 
     var toolCallsByMessageId: [String: [ToolCall]] = [:]
-    try forEachRow(query: toolCallQuery, in: database, since: cycleStartMilliseconds) { statement in
+    let addToolCall = { (statement: OpaquePointer?) in
       guard let messageId = text(statement, 0), let name = text(statement, 1) else { return }
       toolCallsByMessageId[messageId, default: []].append(
         ToolCall(name: name, filePath: text(statement, 2), command: text(statement, 3))
       )
+    }
+    try forEachRow(query: toolCallQuery, in: database, since: cycleStartMilliseconds, body: addToolCall)
+    if try tableExists("session_part", in: database) {
+      try forEachRow(query: partToolCallQuery, in: database, since: cycleStartMilliseconds, body: addToolCall)
     }
 
     // Index 0 for rows from splitAt on, 1 for rows before it.
