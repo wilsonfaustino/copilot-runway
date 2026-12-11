@@ -75,6 +75,8 @@ func lunaRecord(_ isoString: String, output: Int = 10) -> UsageRecord {
   #expect(turns[1].toolCalls == [
     ToolCall(name: "read", filePath: "/p/b.swift"),
     ToolCall(name: "edit", filePath: "/p/b.swift"),
+    ToolCall(name: "apply_patch", filePath: "/p/c.swift"),
+    ToolCall(name: "apply_patch", filePath: "/p/d.swift"),
   ])
   #expect(turns.map(TaskCategorizer.category(of:)) == [.investigation, .implementation])
 }

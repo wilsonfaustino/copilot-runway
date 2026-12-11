@@ -60,7 +60,7 @@ public enum OpenCodeSessionParser {
     ORDER BY message.id, tool.key, patchFile.key
     """
 
-  // OpenCode 2.5 and later write tool calls to session_part, not to data.content. Same columns as toolCallQuery.
+  // Since 2026-11-24, OpenCode writes tool calls to session_part, not to data.content. Same columns as toolCallQuery.
   static let partToolCallQuery = """
     SELECT message.id, json_extract(part.data, '$.name'),
       coalesce(json_extract(patchFile.value, '$.file'), json_extract(part.data, '$.state.input.path'),

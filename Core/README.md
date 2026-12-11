@@ -102,7 +102,7 @@ format to the same folder. Checked on CLI 1.0.105 and app 1.1.34 (embedded CLI 1
   - `data.model.id`, `data.model.providerID`
   - `data.tokens.input`, `data.tokens.output`, `data.tokens.reasoning`,
     `data.tokens.cache.read`, `data.tokens.cache.write`
-- OpenCode 2.5 table `session_part`: `message_id` (the `session_message.id`), `session_id`, `ordinal` (order in
+- OpenCode 2.x table `session_part`: `message_id` (the `session_message.id`), `session_id`, `ordinal` (order in
   the message), `type`, `data` (JSON). Since 2026-11-24, OpenCode writes tool calls here, not in `data.content`.
   Older messages keep their inline tool calls and have no `session_part` rows. Older databases have no
   `session_part` table.
