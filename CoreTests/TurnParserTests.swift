@@ -65,3 +65,16 @@ func lunaRecord(_ isoString: String, output: Int = 10) -> UsageRecord {
   #expect(turns[2].records.count == 3)
   #expect(turns[6].toolCalls == [ToolCall(name: "patch")])
 }
+
+@Test func openCodeReadsToolCallsFromSessionPartAndInlineContent() throws {
+  let dataDirectory = try makeOpenCodeDataDirectory(fixture: "turns/opencode-session-part.sql")
+  defer { try? FileManager.default.removeItem(at: dataDirectory) }
+  let turns = try OpenCodeSessionParser.turns(inDirectory: dataDirectory, since: fixtureCycleStart)
+  #expect(turns.count == 2)
+  #expect(turns[0].toolCalls == [ToolCall(name: "read", filePath: "/p/a.swift")])
+  #expect(turns[1].toolCalls == [
+    ToolCall(name: "read", filePath: "/p/b.swift"),
+    ToolCall(name: "edit", filePath: "/p/b.swift"),
+  ])
+  #expect(turns.map(TaskCategorizer.category(of:)) == [.investigation, .implementation])
+}
