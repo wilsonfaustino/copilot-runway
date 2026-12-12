@@ -1,1376 +1,468 @@
-/* One accent: #64A8FF, the blue of the app's own runway ring. Orange and red mark state only.
-   Corner radii: 14px for surfaces (cards, images, panels), 10px for controls, 6px for a control inside a control.
-   Layout: every section is one or two screens tall, on one centered column with equal edges. */
-body {
-  margin: 0;
-  background: #0D0F14;
-  color: #E8EAED;
-  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-  overflow-x: clip;
+@font-face {
+  font-family: Geist;
+  src: url("assets/fonts/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
 }
 
-a {
-  color: #64A8FF;
+:root {
+  color-scheme: dark;
+  --bg: #0a0d14;
+  --surface: #10151f;
+  --ink: #f2f5fa;
+  --muted: #a3afc1;
+  --line: #ffffff20;
+  --line-strong: #ffffff35;
+  --accent: #79b8ff;
+  --action: #85bfff;
+  --font-text: Geist, system-ui, sans-serif;
+  --nav: 80px;
+  --gut: clamp(24px, 6.25vw, 96px);
+  --gutter: 24px;
+  --r-md: 14px;
+  --t-lead: clamp(18px, 1.55vw, 22px);
+  --s-2: 8px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
 }
 
-a:hover {
-  color: #9CC6FF;
-}
-
-a:focus-visible,
-button:focus-visible {
-  outline: 2px solid #64A8FF;
-  outline-offset: 3px;
-  border-radius: 6px;
-}
-
-code {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-}
-
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-
-h2 {
-  font-size: 44px;
-  line-height: 1.1;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-
-.page {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 24px;
-}
-
-/* One or two screens per section (--h), the heading at the top of its screen. */
-.screen {
-  --h: 1;
-  min-height: calc(var(--h) * 100svh);
-  box-sizing: border-box;
-  padding-block: 120px 72px;
-  display: flex;
-  flex-direction: column;
-  gap: 40px;
-}
-
-.sub {
-  font-size: 19px;
-  line-height: 1.5;
-  color: #B9C0C9;
-  max-width: 620px;
-}
-
-/* ---------- Nav: sticky, full viewport width, translucent with a blur ---------- */
+* { box-sizing: border-box; }
+body, h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+body { -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--font-text); }
+[hidden] { display: none !important; }
+img, svg { display: block; }
+a { text-decoration: none; color: inherit; }
+a, button { transition: color .15s, background-color .15s; }
+button { border: 0; padding: 0; background: none; cursor: pointer; color: inherit; font: inherit; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+:where(a, button) { scroll-margin-top: calc(var(--nav) + 12px); }
+.wrap { width: min(calc(100% - 2 * var(--gut)), 1280px); margin-inline: auto; }
+.mono { filter: brightness(0) invert(1); }
+.symbols { position: absolute; }
+.skip-link { position: absolute; left: max(var(--gut), (100% - 1280px) / 2); top: -100px; background: var(--surface); padding: 12px; }
+.skip-link:focus { top: 12px; z-index: 2; }
 .nav {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  height: 72px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  /* The margins pull the nav out of the 1120px column, and the padding puts its content back. */
-  margin-inline: calc(50% - 50vw);
-  padding-inline: calc(50vw - 50%);
-  background: rgba(13, 15, 20, 0.2);
-  backdrop-filter: blur(12px);
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
 }
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #E8EAED;
-  text-decoration: none;
-  font-weight: 600;
-  font-size: 17px;
-}
-
-.brand:hover {
-  color: #E8EAED;
-}
-
-.nav-links {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  font-size: 15px;
-}
-
-.nav-links a:not(.btn) {
-  color: #B9C0C9;
-  text-decoration: none;
-  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
-  transition: background-size 0.25s ease, color 0.15s ease;
-}
-
-.nav-links a:not(.btn):hover {
-  color: #E8EAED;
-  background-size: 100% 1px;
-}
-
-/* ---------- Buttons and the install box ---------- */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 10px;
-  background: #64A8FF;
-  color: #0D0F14;
-  font: inherit;
-  font-weight: 600;
-  font-size: 15px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease, transform 0.1s ease;
-}
-
-.btn:hover {
-  background: #9CC6FF;
-  color: #0D0F14;
-}
-
-.btn:active {
-  transform: translateY(1px);
-}
-
-.btn-ghost {
-  background: transparent;
-  color: #E8EAED;
-  box-shadow: inset 0 0 0 1px #2A303A;
-}
-
-.btn-ghost:hover {
-  background: #161A21;
-  color: #E8EAED;
-}
-
-.nav-links .btn {
-  min-height: 36px;
-  font-size: 14px;
-}
-
-.install-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  background: #161A21;
-  border: 1px solid #2A303A;
-  border-radius: 10px;
-  padding: 8px 8px 8px 18px;
-}
-
-.install-box code {
-  flex: 1 1 280px;
-  min-width: 0;
-  font-size: 15px;
-  color: #E8EAED;
-  overflow-wrap: anywhere;
-}
-
-.install-box .btn {
-  border-radius: 6px;
-}
-
-.note {
-  font-size: 14px;
-  color: #9AA3AE;
-}
-
-/* ---------- Hero: copy on the left, a Mac desktop with the menu bar and the open popover on the right ---------- */
-.hero {
-  min-height: calc(100svh - 72px);
-  box-sizing: border-box;
-  padding-block: 32px;
+.nav .wrap {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 56px;
+  height: calc(var(--nav) - 1px);
 }
-
-.hero-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
-
-h1 {
-  font-size: 60px;
-  line-height: 1.04;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  text-wrap: balance;
-}
-
-.hero-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-.hero-actions .install-box {
-  align-self: stretch;
-}
-
-.desk {
-  position: relative;
-  height: 560px;
-  border-radius: 14px;
-  border: 1px solid #222832;
-  background:
-    radial-gradient(120% 90% at 15% 0%, #1D2C46 0%, transparent 60%),
-    radial-gradient(90% 80% at 100% 100%, #14243B 0%, transparent 65%),
-    #0F141C;
-}
-
-.menubar {
-  height: 30px;
-  box-sizing: border-box;
-  padding: 0 14px;
+.brand, .nav__links, .btn, .btn-row, .link, .requirements, .availability, .sources, .sources ul, .sources li {
   display: flex;
   align-items: center;
-  gap: 18px;
-  border-radius: 14px 14px 0 0;
-  background: rgba(22, 27, 36, 0.6);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  font-size: 13px;
-  font-weight: 500;
-  color: #E8EAED;
-  white-space: nowrap;
 }
-
-.menubar-apps {
-  display: flex;
-  gap: 18px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.menubar-apps span:not(:first-child) {
-  font-weight: 400;
-}
-
-/* A reserved clock width keeps the item far enough from the panel edge for the centered popover, whatever the clock's format. */
-.clock {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  min-width: 140px;
-}
-
-.menubar-extras {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-/* The app's menu bar title: the runway ring and the percent, the anchor of the popover. */
-.mb-anchor {
-  position: relative;
-}
-
-.mb-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  font-family: ui-rounded, -apple-system, sans-serif;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.18);
-}
-
-.mb-item svg {
-  display: block;
-}
-
-/* The popover hangs from the center of the menu bar item, its arrow on the item. */
-.popover {
-  position: absolute;
-  top: calc(100% + 5px);
-  left: 50%;
-  translate: -50% 0;
-  width: 330px;
-  z-index: 1;
-}
-
-.popover img {
-  display: block;
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 22px 40px rgba(0, 0, 0, 0.55));
-  transform-origin: 50% 0;
-}
-
-/* ---------- App window ---------- */
-.tabs {
-  display: inline-flex;
-  gap: 4px;
-  width: fit-content;
-  padding: 4px;
-  background: #161A21;
-  border: 1px solid #2A303A;
-  border-radius: 10px;
-}
-
-.tab {
-  font: inherit;
-  font-size: 15px;
-  padding: 8px 18px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #B9C0C9;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.tab:hover {
-  color: #E8EAED;
-}
-
-.tab[aria-pressed="true"] {
-  background: #232A34;
-  color: #E8EAED;
-}
-
-.window {
-  display: block;
-  padding: 24px;
-  border-radius: 14px;
-  border: 1px solid #2A303A;
-  background: #181D25;
-  overflow: hidden;
-}
-
-.window img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 10px;
-  transition: transform 0.4s ease;
-}
-
-.window:hover img {
-  transform: scale(1.02);
-}
-
-/* ---------- The moment: scroll a month ---------- */
-.runway-pin {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 64px;
-}
-
-.rw-gauge {
-  position: relative;
-  width: min(100%, 480px);
-  justify-self: center;
-}
-
-.rw-gauge svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.rw-track {
-  fill: none;
-  stroke: #64A8FF;
-  stroke-opacity: 0.18;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-}
-
-.rw-fill {
-  fill: none;
-  stroke: #64A8FF;
-  stroke-width: 2.3;
-  stroke-linecap: round;
-  stroke-dasharray: 49 200;
-}
-
-.rw-label {
-  position: absolute;
-  inset: 0;
-  padding-top: 6%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-family: ui-rounded, -apple-system, sans-serif;
-}
-
-.rw-pct {
-  font-size: 96px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.rw-pct::after {
-  content: "49%";
-}
-
-.rw-left {
-  font-size: 20px;
-  color: #B9C0C9;
-}
-
-.rw-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.rw-day {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 15px;
-  color: #9AA3AE;
-}
-
-.rw-day::after {
-  content: "Nov 6";
-}
-
-.rw-sentences {
-  display: grid;
-}
-
-.rw-sentence {
-  grid-area: 1 / 1;
-  font-size: 34px;
-  line-height: 1.25;
-  font-weight: 600;
-  text-wrap: pretty;
-}
-
-.rw-sentence + .rw-sentence {
-  display: none;
-}
-
-.ok {
-  color: #64A8FF;
-}
-
-.warn {
-  color: #FF9F0A;
-}
-
-.crit {
-  color: #FF6961;
-}
-
-/* ---------- Features bento ---------- */
-.bento {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  grid-template-rows: repeat(3, auto);
-  gap: 20px;
-}
-
-.cell {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 26px;
-  border-radius: 14px;
-  background: #13171D;
-  border: 1px solid #222832;
-}
-
-.cell-big {
-  grid-row: span 3;
-}
-
-.cell h3 {
-  font-size: 20px;
-}
-
-.cell p {
-  color: #B9C0C9;
-  line-height: 1.5;
-}
-
-.cell-big img {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-top: auto;
-  border-radius: 10px;
-}
-
-.states {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: auto;
-}
-
-.state {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 6px;
-  background: #0A0C10;
-  font-family: ui-rounded, -apple-system, sans-serif;
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.usd {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 14px;
-}
-
-.usd-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.usd-bar {
-  height: 6px;
-  border-radius: 99px;
-  background: #2A303A;
-  overflow: hidden;
-}
-
-.usd-bar span {
-  display: block;
-  width: 29%;
-  height: 100%;
-  background: #C97B1E;
-}
-
-.toggles {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 14px;
-}
-
-.toggle {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.switch {
-  position: relative;
-  width: 34px;
-  height: 20px;
-  flex: none;
-  border-radius: 99px;
-  background: #64A8FF;
-}
-
-.switch::after {
+.brand { justify-self: start; gap: 9px; font-size: 20px; letter-spacing: -.045em; font-weight: 600; min-height: 44px; }
+.brand svg { color: #63abff; margin-left: -3px; }
+.nav__links { gap: clamp(24px, 3vw, 44px); }
+.nav__links a, .credits a { font-size: 15px; color: #bec6d3; padding-block: 12px; }
+.nav__links a:hover, .credits a:hover, .brand:hover, .nav__links [aria-current] { color: var(--action); }
+.nav__links a { position: relative; }
+.nav__links a::after {
   content: "";
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #E8EAED;
+  inset: auto 0 6px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .18s;
 }
-
-/* ---------- Sources hub ---------- */
-.hub {
-  position: relative;
-  height: 440px;
-}
-
-.hub > svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.spoke {
-  fill: none;
-  stroke: #2A303A;
-  stroke-width: 2;
-}
-
-.pulse {
-  fill: none;
-  stroke: #64A8FF;
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 12 600;
-  stroke-dashoffset: 12;
-}
-
-.node {
-  position: absolute;
-  translate: -50% -50%;
-  display: flex;
-  align-items: center;
+.nav__links a:is(:hover, [aria-current])::after { transform: scaleX(1); }
+.nav__toggle { display: none; }
+.btn {
+  min-height: 50px;
+  padding-inline: 21px;
+  justify-content: center;
   gap: 10px;
-  padding: 10px 16px;
-  border-radius: 10px;
-  background: #13171D;
-  border: 1px solid #2A303A;
+  border-radius: 11px;
   font-size: 16px;
+  font-weight: 550;
+  letter-spacing: -.02em;
   white-space: nowrap;
 }
+.btn--primary { color: #071425; background: var(--action); }
+.btn--secondary { background: #ffffff04; border: 1px solid #ffffff32; }
+.github { min-height: 42px; justify-self: end; font-size: 15px; padding-inline: 16px; border-radius: 10px; }
+.github svg { color: var(--muted); }
+.link { color: var(--accent); width: fit-content; gap: 6px; min-height: 44px; margin-top: 14px; }
+.link:hover { color: white; }
 
-.node small {
-  color: #9AA3AE;
-  font-size: 13px;
-}
-
-.node-center {
-  padding: 16px 24px;
-  font-size: 19px;
-  font-weight: 700;
-  border-color: #64A8FF;
-}
-
-/* Real logos on a light tile, so the black GitHub marks and the dark OpenCode mark stay visible. */
-.icon-tile {
-  width: 30px;
-  height: 30px;
-  flex: none;
+/* The desktop and copy share the space above the integrations row. */
+.hero { background: radial-gradient(ellipse at 76% 50%, #182b4a88, transparent 58%); }
+.hero .wrap {
   display: grid;
-  place-items: center;
-  border-radius: 6px;
-  background: #F2F4F7;
-}
-
-.icon-tile img {
-  display: block;
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-}
-
-/* A logo that is already a full app-icon tile (omp) fills the slot without the light ground. */
-.icon-tile-full {
-  background: none;
-}
-
-.icon-tile-full img {
-  width: 30px;
-  height: 30px;
-}
-
-.requirements {
-  font-size: 15px;
-  color: #9AA3AE;
-  line-height: 1.6;
-}
-
-/* ---------- Close and footer ---------- */
-.closing {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
   min-height: 100svh;
-  box-sizing: border-box;
-  padding-block: 120px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 40px;
+  padding-top: var(--nav);
 }
-
-.close-type {
-  font-size: 128px;
-  line-height: 0.95;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-}
-
-.close-type span {
-  color: #64A8FF;
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 32px;
-  padding-top: 28px;
-  border-top: 1px solid #222832;
-  font-size: 17px;
-  line-height: 1.5;
-  color: #B9C0C9;
-}
-
-.facts b {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 19px;
-  color: #E8EAED;
-}
-
-.closing .install-box {
-  max-width: 640px;
-}
-
-.footer {
-  margin-top: auto;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 24px 0 40px;
-  border-top: 1px solid #222832;
+.hero-text { display: grid; align-items: center; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gutter); }
+.hero-copy { padding-block: 40px; }
+.availability {
+  width: fit-content;
+  gap: 9px;
+  color: #c3d6ec;
   font-size: 14px;
-  color: #9AA3AE;
+  font-weight: 450;
+  margin-bottom: 24px;
 }
-
-/* The intro gauge exists only with time and scroll animations allowed. */
-.sg-rail,
-.sg {
-  display: none;
+.availability::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: #73c6ff;
+  box-shadow: 0 0 0 4px #5ab9fc18;
+  border-radius: 50%;
+  margin-left: 4px;
 }
-
-@property --p {
-  syntax: "<integer>";
-  inherits: true;
-  initial-value: 100;
+h1, h2, .wordmark { font-weight: 550; text-wrap: balance; }
+h1 { font-size: clamp(48px, 5.95vw, 87px); letter-spacing: -.052em; line-height: 1.025; }
+h1 > span { color: var(--accent); display: block; }
+.hero__lead, .section-head p, #privacy .wrap > div p, .install p {
+  color: #b4bfd0;
+  font-size: clamp(18px, 1.48vw, 21px);
+  line-height: 1.52;
+  letter-spacing: -.016em;
+  margin-top: 24px;
+  max-width: 43ch;
+  text-wrap: pretty;
 }
-
-@property --rp {
-  syntax: "<integer>";
-  inherits: true;
-  initial-value: 100;
+.hero__lead { max-width: min(91%, 42ch); }
+.btn-row { gap: 12px; margin-top: 34px; }
+.btn-row button { min-width: 233px; }
+.requirements { gap: 8px; color: var(--muted); font-size: 14px; margin-top: 20px; }
+.sources {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  gap: var(--gutter);
+  min-height: 96px;
+  color: var(--muted);
+  font-size: 15px;
+  scroll-margin-top: var(--nav);
 }
+.dashboard .sources { display: none; }
+.sources p { width: calc((100% - 120px) / 6); }
+.sources ul { flex: 1; justify-content: space-between; }
+.sources li { gap: 11px; color: #c2cbd9; font-size: clamp(16px, 1.34vw, 20px); font-weight: 520; letter-spacing: -.035em; }
+.sources img { object-fit: contain; opacity: .85; }
+.opencode { filter: invert(1); }
 
-@property --day {
-  syntax: "<integer>";
-  inherits: true;
-  initial-value: 1;
+/* A working menu bar preview with the same values as the app's example popover. */
+.hero__art {
+  position: relative;
+  align-self: center;
+  isolation: isolate;
+  overflow: hidden;
+  height: clamp(440px, min(100svh - var(--nav) - clamp(92px, 13svh, 128px) - 96px, 46vw), 650px);
+  border-radius: 24px;
+  box-shadow: 0 20px 64px #03081144;
+  container-type: size;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
 }
-
-@property --sg-size {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 600px;
+.hero__art::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px #ffffff38;
 }
-
-@property --progress {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
+.wallpaper { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
+.menu-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  color: white;
+  background: #0b1a4285;
+  backdrop-filter: blur(16px);
+  font-size: 14px;
+  padding: 0 20px;
+  height: 40px;
 }
-
-@property --dx {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
+.finder, .status, .menu-item, .pop-head, .pop-action { display: flex; align-items: center; }
+.finder { gap: 17px; }
+.status { justify-content: end; gap: 14px; white-space: nowrap; font-weight: 500; }
+.menu-item { justify-content: center; gap: 4px; font-weight: 600; padding: 4px 9px; border-radius: 7px; }
+.menu-item[aria-expanded="true"], .menu-item:hover { background: #ffffff36; }
+.menu-item svg { color: #99d6ff; }
+.popover {
+  --level: 49;
+  --blue: #6baeff;
+  --subtle: #babdc5;
+  position: relative;
+  width: 24.55em;
+  margin: 12px auto 0;
+  padding: 1.1em;
+  border-radius: 1.4em;
+  color: #f5f6fa;
+  background: linear-gradient(150deg, #1b202af5, #0d1119f5 66%);
+  box-shadow: inset 0 0 0 1px #ffffff45, 0 18px 44px #0006, 0 3px 9px #0003;
+  backdrop-filter: blur(30px);
+  font-size: min(2.69cqw, calc((100cqh - 76px) / 31.6), 17px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
-
-@property --dy {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
+.popover::before {
+  position: absolute;
+  content: "";
+  width: 14px;
+  height: 14px;
+  left: 50%;
+  top: -7px;
+  background: #1c222e;
+  transform: translateX(-50%) rotate(45deg);
+  border: 1px solid #ffffff3d;
+  border-width: 1px 0 0 1px;
+  border-radius: 3px 0;
 }
+.pop-head { gap: .48em; font-weight: 600; font-size: .94em; }
+.pop-head img { border-radius: 24%; width: 1.45em; height: 1.45em; }
+.pop-head span, .model-title span { margin-left: auto; color: var(--subtle); font-size: .83em; font-weight: 450; }
+.forecast { display: flex; align-items: center; gap: 1.05em; margin-block: 1.2em; }
+.meter { position: relative; width: 35%; aspect-ratio: 1.1; display: grid; place-content: center; justify-items: center; }
+.meter svg { position: absolute; width: 116%; top: -8%; left: -8%; color: var(--blue); }
+.meter-level { stroke-dasharray: var(--level) 100; }
+.popover[inert] { visibility: hidden; opacity: 0; }
 
-@property --intro {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
+/* RunwayRing in PopoverView.swift sweeps down from full in credits-left mode. */
+@keyframes runway-sweep {
+  from { stroke-dasharray: 100 100; }
 }
-
-/* The popover opens like a macOS menu bar popover: it fades in and grows from its arrow, with a small overshoot. */
 @media (prefers-reduced-motion: no-preference) {
-  .popover img {
-    animation: d-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15) var(--pop-delay, 0.4s) both;
-  }
-
-  .mb-item {
-    animation: d-press 0.12s ease-out var(--pop-delay, 0.4s) both;
-  }
-
-  /* The pulses run three times once the hub is on screen, then rest. Hovering the hub runs them again. */
-  .hub.is-live .pulse {
-    animation: d-pulse 3s linear 3;
-  }
-
-  .hub.is-live:hover .pulse {
-    animation-name: d-pulse-again;
-  }
-}
-
-/* Intro and scroll moment: need scroll timelines and allowed motion. Otherwise the page is static. */
-@supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    html {
-      scroll-padding-top: 88px;
-      --move-delay: 700ms;
-      --move-duration: 600ms;
-      --move-easing: cubic-bezier(0.22, 1, 0.36, 1);
-      --pop-delay: calc(var(--move-delay) + var(--move-duration) - 80ms);
-    }
-
-    /* Zero delay and duration with fill both: the page starts in its end state. */
-    html.skip-intro {
-      --move-delay: 0ms;
-      --move-duration: 0ms;
-    }
-
-    /* During the intro only the gauge shows. The page fades in while the gauge flies into the menu bar item.
-       .page animates --intro and each child reads it. Opacity on .page itself would cut the nav backdrop blur. */
-    .page {
-      animation: d-intro var(--move-duration) var(--move-easing) var(--move-delay) both;
-    }
-
-    .page > * {
-      opacity: var(--intro);
-    }
-
-    /* Full viewport box, so the gauge centers on the viewport without a classic scrollbar. */
-    .sg-rail {
-      display: block;
-      position: fixed;
-      inset: 0;
-      z-index: 4;
-      pointer-events: none;
-    }
-
-    /* --dock-x and --dock-y are the menu bar item's ring center, measured from the viewport center by the page script. */
-    .sg {
-      display: block;
-      position: absolute;
-      inset: 0;
-      margin: auto;
-      --dock-size: 16px;
-      width: var(--sg-size);
-      height: var(--sg-size);
-      translate: var(--dx) var(--dy);
-      animation:
-        d-move var(--move-duration) var(--move-easing) var(--move-delay) both,
-        d-vanish var(--move-duration) linear var(--move-delay) both;
-    }
-
-    .sg svg {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-
-    .sg-track {
-      fill: none;
-      stroke: #64A8FF;
-      stroke-opacity: 0.18;
-      stroke-width: 2.4;
-      stroke-linecap: round;
-    }
-
-    /* The arc falls from 100 to 49, so it lands on the menu bar item's own value. */
-    .sg-fill {
-      fill: none;
-      stroke: #64A8FF;
-      stroke-width: 2.5;
-      stroke-linecap: round;
-      stroke-dasharray: 100 200;
-      animation: d-to-49 var(--move-duration) var(--move-easing) var(--move-delay) both;
-    }
-
-    .sg-label {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 0.4em;
-      padding-top: 4%;
-      opacity: calc(1 - var(--progress) * 1.6);
-    }
-
-    .sg-pct {
-      font-family: ui-rounded, -apple-system, sans-serif;
-      font-weight: 700;
-      font-size: calc(var(--sg-size) * 0.19);
-      line-height: 1;
-    }
-
-    .sg-pct::after {
-      counter-reset: pct var(--p);
-      content: counter(pct) "%";
-    }
-
-    .sg-sub {
-      font-size: calc(var(--sg-size) * 0.066);
-      color: #B9C0C9;
-    }
-
-    /* The moment is two screens: the pin holds the gauge for one screen of scroll while it drains. */
-    .screen.runway {
-      --h: 2;
-      padding-block: 0;
-      view-timeline: --runway block;
-      view-timeline-inset: 0;
-    }
-
-    .runway-pin {
-      position: sticky;
-      top: 0;
-      height: 100svh;
-      box-sizing: border-box;
-      padding-block: 120px 72px;
-    }
-
-    .rw-fill {
-      animation: d-drain linear both, d-health steps(1, end) both;
-      animation-timeline: --runway, --runway;
-      animation-range: contain 0% contain 100%, contain 0% contain 100%;
-    }
-
-    .rw-track {
-      animation: d-health steps(1, end) both;
-      animation-timeline: --runway;
-      animation-range: contain 0% contain 100%;
-    }
-
-    .rw-pct {
-      animation: d-rw-count linear both;
-      animation-timeline: --runway;
-      animation-range: contain 0% contain 100%;
-    }
-
-    .rw-pct::after {
-      counter-reset: rp var(--rp);
-      content: counter(rp) "%";
-    }
-
-    .rw-day {
-      animation: d-rw-day linear both;
-      animation-timeline: --runway;
-      animation-range: contain 0% contain 100%;
-    }
-
-    .rw-day::after {
-      counter-reset: day var(--day);
-      content: "Nov " counter(day);
-    }
-
-    .rw-sentence + .rw-sentence {
-      display: block;
-    }
-
-    .rw-sentence {
-      animation-timeline: --runway;
-      animation-fill-mode: both;
-      animation-timing-function: linear;
-    }
-
-    /* The three sentences follow the gauge colors: blue to 51%, orange to 11%, red after. */
-    .rw-first {
-      animation-name: d-say-first;
-      animation-range: contain 0% contain 49.5%;
-    }
-
-    .rw-second {
-      animation-name: d-say-mid;
-      animation-range: contain 49.5% contain 89.5%;
-    }
-
-    .rw-third {
-      animation-name: d-say-last;
-      animation-range: contain 89.5% contain 100%;
-    }
-
-    @supports (counter-reset: pct round(1, 1)) {
-      .sg-pct::after {
-        counter-reset: pct round(var(--p), 1);
-      }
-
-      .rw-pct::after {
-        counter-reset: rp round(var(--rp), 1);
-      }
-
-      .rw-day::after {
-        counter-reset: day round(var(--day), 1);
-      }
-    }
-  }
-}
-
-/* The keyframes animate custom properties, not translate: Safari 27 did not paint an animated translate here, but it paints animated custom properties. */
-@keyframes d-move {
-  from {
-    --sg-size: min(64vmin, 600px);
-    --dx: 0px;
-    --dy: 0px;
-    --progress: 0;
-    --p: 100;
-  }
-
-  to {
-    --sg-size: var(--dock-size);
-    --dx: var(--dock-x, 0px);
-    --dy: var(--dock-y, 0px);
-    --progress: 1;
-    --p: 49;
-  }
-}
-
-/* The intro gauge disappears as it lands, so the real menu bar item takes its place. */
-@keyframes d-vanish {
-  0%,
-  80% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes d-to-49 {
-  from {
-    stroke-dasharray: 100 200;
-  }
-
-  to {
-    stroke-dasharray: 49 200;
-  }
-}
-
-@keyframes d-intro {
-  from {
-    --intro: 0;
-  }
-
-  to {
-    --intro: 1;
-  }
-}
-
-@keyframes d-pop {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.92);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes d-press {
-  from {
-    background: rgba(255, 255, 255, 0);
-  }
-
-  to {
-    background: rgba(255, 255, 255, 0.18);
-  }
-}
-
-@keyframes d-pulse {
-  from {
-    stroke-dashoffset: 12;
-  }
-
-  to {
-    stroke-dashoffset: -600;
-  }
-}
-
-/* The same motion under a second name, so a hover starts it from the beginning. */
-@keyframes d-pulse-again {
-  from {
-    stroke-dashoffset: 12;
-  }
-
-  to {
-    stroke-dashoffset: -600;
-  }
-}
-
-@keyframes d-rw-count {
-  from {
-    --rp: 100;
-  }
-
-  to {
-    --rp: 0;
-  }
-}
-
-@keyframes d-rw-day {
-  from {
-    --day: 1;
-  }
-
-  to {
-    --day: 26;
-  }
-}
-
-/* visibility switches with opacity, so a hidden sentence also leaves the accessibility tree. */
-@keyframes d-say-first {
-  0%,
-  85% {
-    opacity: 1;
-    visibility: visible;
-  }
-
-  100% {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-
-@keyframes d-say-mid {
-  0% {
-    opacity: 0;
-    visibility: hidden;
-  }
-
-  15%,
-  85% {
-    opacity: 1;
-    visibility: visible;
-  }
-
-  100% {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-
-@keyframes d-say-last {
-  0% {
-    opacity: 0;
-    visibility: hidden;
-  }
-
-  30%,
-  100% {
-    opacity: 1;
-    visibility: visible;
-  }
-}
-
-/* The arc is hidden at 0 so the round cap does not leave a dot. */
-@keyframes d-drain {
-  0% {
-    stroke-dasharray: 100 200;
-    stroke-opacity: 1;
-  }
-
-  98% {
-    stroke-opacity: 1;
-  }
-
-  100% {
-    stroke-dasharray: 0 200;
-    stroke-opacity: 0;
-  }
-}
-
-/* App health colors (Theme.swift), switched in steps like the app: healthy blue, short orange, critical red.
-   The stops sit at 49.5% and 89.5% so they match the rounded percent label: 51 and above blue, 50 to 11 orange, 10 and below red.
-   steps(1, end) holds each color until the next stop, so a mixed color never shows. */
-@keyframes d-health {
-  0% {
-    stroke: #64A8FF;
-  }
-
-  49.5% {
-    stroke: #FF9F0A;
-  }
-
-  89.5%, 100% {
-    stroke: #FF6961;
-  }
-}
-
-/* Between the list layout and full width, the hub is too narrow for the Portkey note beside its name. */
-@media (min-width: 901px) and (max-width: 1100px) {
-  .node small {
-    display: none;
-  }
-}
-
-@media (max-width: 900px) {
-  .hero,
-  .runway-pin {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .hero {
-    padding-block: 48px;
-  }
-
-  /* Stacked, the pinned moment must fit one screen: the gauge takes about a third of the height and the extra paragraph goes. */
-  .runway-pin {
-    gap: 24px;
-    align-content: center;
-    padding-block: 88px 24px;
-  }
-
-  .rw-gauge {
-    width: min(70%, 34svh);
-  }
-
-  .rw-copy {
-    gap: 16px;
-  }
-
-  .rw-copy .sub {
-    display: none;
-  }
-
-  .bento {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-  }
-
-  .cell-big {
-    grid-row: auto;
-  }
-
-  .facts {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-  }
-
-  /* Without room for the spokes, the hub becomes a two-column list of the same nodes. */
-  .hub {
-    height: auto;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-
-  .hub > svg {
-    display: none;
-  }
-
-  .node {
-    position: static;
-    translate: none;
-    white-space: normal;
-  }
-
-  .node-center {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 600px) {
-  .screen {
-    padding-block: 96px 48px;
-  }
-
-  h1 {
-    font-size: 40px;
-  }
-
-  h2 {
-    font-size: 32px;
-  }
-
-  .nav-links {
-    gap: 18px;
-  }
-
-  .nav-links .nav-optional {
-    display: none;
-  }
-
-  .menubar-apps span:not(:first-child) {
-    display: none;
-  }
-
-  .desk {
-    height: 480px;
-  }
-
-  .clock-date {
-    display: none;
-  }
-
-  .clock {
-    min-width: 64px;
-  }
-
-  /* With the time only and its reserved 64px, the item's center sits at least 124px from the panel's right edge, so a 212px popover keeps 18px of margin. */
   .popover {
-    width: 212px;
+    transform-origin: 50% -10px;
+    transition: transform 220ms cubic-bezier(.18, .82, .32, 1.08), opacity 140ms ease-out;
   }
+  .popover[inert] {
+    transform: scale(.94);
+    transition: transform 130ms ease-in, opacity 110ms ease-in, visibility 0s 130ms;
+  }
+  .popover:not([inert]) .meter-level { animation: runway-sweep 700ms ease-out; }
+}
+.popover small { display: block; color: var(--subtle); font-size: .81em; font-weight: 450; }
+.meter strong { font-size: 2.05em; letter-spacing: -.035em; margin-top: .16em; }
+.forecast > div + div strong { display: block; color: var(--blue); font-size: 1.52em; letter-spacing: -.04em; }
+.forecast b { display: block; font-size: 1em; margin: .26em 0; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5em; }
+.stats div { background: #ffffff12; border: 1px solid #ffffff15; border-radius: .7em; padding: .66em; }
+.stats dt, .stats small { color: var(--subtle); font-size: .78em; }
+.stats dd { font-weight: 600; font-size: 1.24em; margin-top: .25em; }
+.stats small { font-size: .62em; margin-top: .17em; }
+.models { margin: 1.25em 0 1em; }
+.model-title, .models dl div { display: flex; align-items: center; justify-content: space-between; font-size: .87em; }
+.model-title { font-weight: 600; font-size: .94em; }
+.models dl div { margin-top: .55em; }
+.models dd { display: flex; color: var(--subtle); }
+.models dd span { text-align: right; width: 3.2em; }
+.models dt { display: flex; gap: .55em; align-items: center; }
+.models dt::before { content: ""; width: .73em; height: .73em; border-radius: .15em; background: #81d6b6; }
+.models dl div:nth-child(2) dt::before { background: #22a582; }
+.models dl div:nth-child(3) dt::before { background: #10755a; }
+.models dl div:last-child dt::before, .usage { background: repeating-linear-gradient(135deg, #a0a5b0 0 2px, transparent 2px 5px); }
+.usage { border-radius: .18em; height: .65em; margin-block: .8em; }
+.usage::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #81d6b6 68%, #141922 68% 69%, #22a582 69% 79%, #141922 79% 80%, #10755a 80% 82%, #141922 82% 83%, transparent 83%);
+}
+.pop-action { gap: .5em; justify-content: center; font-size: .94em; font-weight: 550; background: #ffffff18; border-radius: .6em; min-height: 2.6em; }
+.pop-action:hover { background: #ffffff29; }
 
-  .rw-pct {
-    font-size: 48px;
-  }
-
-  .rw-left {
-    font-size: 15px;
-  }
-
-  .rw-sentence {
-    font-size: 24px;
-  }
-
-  .close-type {
-    font-size: 64px;
-  }
-
-  .hub {
-    grid-template-columns: minmax(0, 1fr);
-  }
+@container (width < 550px) {
+  .finder span:nth-last-child(-n+2), .status svg:nth-child(3) { display: none; }
+  .menu-bar { padding-inline: 14px; font-size: 13px; }
+  .popover { font-size: min(3.16cqw, calc((100cqh - 76px) / 31.6)); }
+}
+@container (width < 425px) {
+  .finder span, .status svg { display: none; }
+  .popover { font-size: min(3.49cqw, calc((100cqh - 76px) / 31.6)); }
 }
 
-/* Too short to pin the moment (a phone held sideways): the section scrolls like the others, and its animations still follow the scroll. */
-@media (max-height: 560px) {
-  .screen.runway {
-    --h: 1;
-  }
+/* Dashboard */
+.section, .closing { padding-block: calc(var(--nav) + 48px) 72px; min-height: 100svh; }
+h2 { font-size: clamp(36px, 4vw, 60px); line-height: 1.05; letter-spacing: -.041em; }
+.dashboard, #privacy { background: var(--surface); }
+.dashboard { padding-bottom: 48px; }
+.dashboard .wrap { display: grid; grid-template-columns: 1fr calc((100% - 120px) / 6); align-items: end; gap: 24px; }
+.section-head p { max-width: 64ch; margin-top: 16px; font-size: 18px; }
+.tabs { display: flex; gap: 4px; background: var(--bg); border: 1px solid var(--line); padding: 4px; border-radius: 14px; }
+.tabs button { flex: 1; border-radius: 10px; padding: 0 8px; min-height: 44px; color: var(--muted); font-weight: 500; }
+.tabs button:hover { color: var(--ink); }
+.tabs [aria-pressed="true"] { background: #283344; color: white; }
+.app-frame {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  border-radius: 24px;
+  padding: 22px;
+  background: radial-gradient(ellipse at top, #254c83, #1a2c49 70%, #17243b);
+  border: 1px solid var(--line);
+}
+.app-frame a { cursor: zoom-in; width: min(100%, 1040px, max(585px, 100svh - 240px)); }
+.app-frame img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1960 / 1500;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 18px #0004);
+}
 
-  .runway-pin {
-    position: static;
-    height: auto;
-  }
+/* Each gauge represents one of the three runway states in the menu bar. */
+.mo-pc__visual {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  height: clamp(180px, 22svh, 232px);
+  position: relative;
+  background: radial-gradient(ellipse, color-mix(in srgb, currentColor 10%, transparent), transparent 68%);
+  container-type: size;
+}
+.mo-pc__visual.healthy { --level: 71; color: #6baeff; }
+.mo-pc__visual.short { --level: 48; color: #ff9f0a; }
+.mo-pc__visual.critical { --level: 6; color: #ff6961; }
+.mo-pc__visual svg { position: absolute; height: 100%; width: 100%; }
+.mo-pc__visual strong { font-size: min(17cqh, 4vw, 60px); letter-spacing: -.04em; color: var(--ink); line-height: 1.1; }
+.mo-pc__visual span { font-weight: 500; font-size: max(14px, 5cqh); }
+#runway.is-live .mo-pc__visual { height: 100%; }
+#runway.is-live .mo-pc__step h3 { cursor: pointer; }
+#runway.is-live .mo-pc__step h3:hover { color: var(--accent); }
+#runway.is-live .mo-pc__step button { text-align: left; min-height: 44px; }
+#runway .mo-pc__step p { color: #c2ccdc; }
 
-  /* An unpinned section can be exactly one screen tall, where a contain range has no length. A cover range always has length.
-     The sentence stops sit at 49.5% and 89.5% of the 20% to 80% span, the same stops as the gauge colors. */
-  .rw-fill {
-    animation-range: cover 20% cover 80%, cover 20% cover 80%;
-  }
+/* Privacy, installation and credits */
+#privacy .wrap, .install { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gutter); }
+#privacy h2 { max-width: 15ch; }
+#privacy .btn { margin-top: 32px; width: fit-content; }
+.faq div { border-bottom: 1px solid var(--line); padding-bottom: 26px; }
+.faq div + div { padding-top: 26px; }
+.faq dt { font-size: var(--t-lead); font-weight: 500; letter-spacing: -.025em; }
+.faq dd { margin-top: 9px; color: #bdc7d6; line-height: 1.65; }
+.closing .wrap { display: flex; flex-direction: column; justify-content: space-between; gap: 80px; min-height: calc(100svh - var(--nav) - 120px); }
+.install p { font-size: 17px; max-width: 46ch; }
+.install div + div p { max-width: 62ch; }
+code { font-family: ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; font-size: .92em; }
+.command { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line); padding: 12px 12px 12px 20px; border-radius: var(--r-md); }
+.command code { flex: 1; user-select: all; font-size: clamp(13px, 1.05vw, 15px); }
+.command button { color: var(--accent); display: grid; place-items: center; width: 44px; height: 44px; background: #ffffff0a; border-radius: 8px; position: relative; }
+.command button:hover { background: #ffffff1a; }
+.command span { position: absolute; bottom: calc(100% + 20px); white-space: nowrap; font-size: 14px; right: 0; }
+.release { margin-top: 24px; width: fit-content; }
+#features { scroll-margin-top: calc(var(--nav) + 32px); }
+.wordmark { font-size: min(12.3vw, 180px); letter-spacing: -.058em; line-height: 1; color: #91bcf1; }
+.credits { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 20px; display: flex; align-items: center; gap: 32px; }
+.credits span { margin-right: auto; }
+.footer small { display: block; color: var(--muted); margin-top: 12px; }
 
-  .rw-track,
-  .rw-pct,
-  .rw-day {
-    animation-range: cover 20% cover 80%;
+@media (min-width: 960px) and (max-width: 1279px) {
+  .dashboard .wrap { grid-template-columns: 1fr calc((100% - 72px) / 4); }
+}
+@media (min-width: 960px) and (max-height: 830px) {
+  .dashboard { padding-block: calc(var(--nav) + 28px) 32px; }
+  .app-frame { padding: 16px; }
+  .app-frame a { width: min(100%, max(540px, 100svh - 175px)); }
+}
+@media (min-width: 960px) and (max-width: 1130px) {
+  .btn-row .btn { font-size: 14px; padding-inline: 14px; gap: 7px; }
+  .btn-row button { min-width: 196px; }
+  .faq div { padding-bottom: 20px; }
+  .faq div + div { padding-top: 20px; }
+}
+@media (max-width: 959px) {
+  :root { --nav: 68px; }
+  .nav .wrap { grid-template-columns: 1fr auto auto; gap: 16px; }
+  .nav__toggle { display: grid; place-items: center; width: 44px; height: 44px; }
+  .nav__links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    background: var(--bg);
+    padding: 24px var(--gut);
+    border-block: 1px solid var(--line);
   }
+  .nav.is-open .nav__links { display: grid; gap: 4px; max-height: calc(100svh - var(--nav)); overflow-y: auto; }
+  .nav__links a { font-size: 19px; }
+  .nav__links a::after { display: none; }
+  .hero .wrap { grid-template-columns: 1fr; padding-bottom: 28px; }
+  .hero-text { grid-template-columns: 1fr; gap: 0; }
+  .hero-copy { padding-block: 36px; }
+  h1 { font-size: clamp(44px, 8vw, 65px); }
+  .hero__lead { font-size: 18px; max-width: 52ch; margin-top: 18px; }
+  .btn-row { margin-top: 24px; }
+  .availability, .requirements { font-size: 13px; }
+  .availability { margin-bottom: 16px; }
+  .requirements { margin-top: 16px; }
+  .hero__art { height: clamp(460px, 100svh - 524px, 680px); }
 
-  .rw-first {
-    animation-range: cover 20% cover 49.7%;
-  }
-
-  .rw-second {
-    animation-range: cover 49.7% cover 73.7%;
-  }
-
-  .rw-third {
-    animation-range: cover 73.7% cover 80%;
-  }
+  .hero .sources { display: none; }
+  .dashboard .sources { display: flex; gap: 22px; grid-column: 1 / -1; }
+  .section, .closing { padding-block: calc(var(--nav) + 28px) 48px; }
+  .dashboard .wrap, #privacy .wrap, .install { grid-template-columns: 1fr; gap: 28px; }
+  .tabs { justify-self: start; min-width: 220px; }
+  .app-frame { padding: 18px; }
+  #runway .mo-pc__visual { height: 20svh; }
+  .mo-pc__visual strong { font-size: min(17cqh, 36px); }
+  .sources p { width: auto; }
+  .sources ul { flex-wrap: wrap; gap: 12px; }
+  .credits { flex-wrap: wrap; gap: 0 22px; }
+}
+@media (max-width: 639px) {
+  :root { --nav: 60px; --gut: clamp(18px, 5.6vw, 26px); }
+  .brand { font-size: 17px; gap: 6px; }
+  .brand svg { width: 28px; height: 28px; }
+  .nav .wrap { gap: 6px; }
+  .github { font-size: 0; gap: 0; width: 44px; border: none; background: transparent; padding: 0; }
+  .github svg { display: none; }
+  .hero-copy { padding-block: 20px; }
+  .hero .wrap { padding-bottom: 20px; }
+  h1 { font-size: clamp(39px, 11.8vw, 60px); }
+  .hero__lead { font-size: 16px; margin-top: 14px; }
+  .menu-bar { height: 44px; }
+  .menu-item { min-height: 44px; border-radius: 0; }
+  .btn-row { gap: 8px; margin-top: 20px; }
+  .btn-row .btn { padding-inline: 10px; font-size: 14px; min-height: 46px; gap: 6px; }
+  .btn-row button { min-width: 0; flex: 1; }
+  .btn-row a { flex: 1; }
+  .btn-row img { width: 14px; height: 17px; }
+  .btn-row svg { width: 16px; }
+  .requirements { margin-top: 14px; font-size: 13px; }
+  .hero__art { border-radius: 18px; height: clamp(355px, 100svh - 458px, 474px); }
+  .popover { font-size: min(3.46cqw, calc((100cqh - 87px) / 20), 13px); }
+  .models { display: none; }
+  .stats { margin-bottom: 1em; }
+  .pop-action { min-height: 44px; }
+  .pop-head { font-size: 1em; }
+  .pop-head span { font-size: .78em; }
+  .sources { flex-direction: column; gap: 20px; padding-block: 28px 0; align-items: start; margin-top: 8px; }
+  .sources ul { gap: 18px 22px; justify-content: start; }
+  .sources img { max-width: 20px; }
+  .sources li { font-size: 15px; gap: 8px; }
+  .closing { min-height: 0; }
+  .section-head p, #privacy .wrap > div p, .install p { font-size: 16px; margin-top: 16px; }
+  .tabs { justify-self: stretch; }
+  .tabs button { flex: 1; }
+  .app-frame { padding: 10px; border-radius: 14px; }
+  .credits span { width: 100%; }
+  .credits { margin-top: 28px; }
+  .credits a { font-size: 14px; }
+  .closing .wrap { min-height: 0; gap: 52px; }
+}
+@media (max-width: 410px) {
+  .btn-row { flex-direction: column; align-items: stretch; }
+  .hero__art { height: clamp(330px, 100svh - 506px, 440px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
 }
