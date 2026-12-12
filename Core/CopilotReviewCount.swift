@@ -5,7 +5,8 @@ import Foundation
 extension GitHubOutcomesClient {
   static let copilotReviewerLogin = "copilot-pull-request-reviewer"
 
-  // updated filters on any PR activity, so the search finds candidates and the page keeps reviews submitted in the cycle.
+  // reviewed-by matches a review at any time, and updated filters on any PR activity.
+  // So the search finds candidates, and the page keeps only Copilot reviews submitted in the cycle.
   static let copilotReviewSelection = """
     pageInfo { hasNextPage endCursor }
     nodes {
@@ -25,8 +26,9 @@ extension GitHubOutcomesClient {
     }
     """
 
+  // reviewed-by needs the [bot] suffix for this reviewer. Without it the search finds nothing.
   public static func copilotReviewSearchQuery(since cycleStart: Date) -> String {
-    "author:@me is:pr updated:\(dateQualifier(cycleStart))"
+    "author:@me is:pr reviewed-by:\(copilotReviewerLogin)[bot] updated:\(dateQualifier(cycleStart))"
   }
 
   public static func copilotReviewArguments(since cycleStart: Date, after cursor: String?) -> [String] {

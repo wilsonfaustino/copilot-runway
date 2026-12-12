@@ -9,7 +9,17 @@ public enum CopilotUsageClient {
   // A wake refresh can run before Wi-Fi is back, so the request waits for a connection up to this limit.
   static let resourceTimeout: TimeInterval = 30
 
-  public static func fetchCurrentUsage() async throws(CopilotUsageError) -> QuotaUsage {
+  public struct UsageResponse: Equatable, Sendable {
+    public let usage: QuotaUsage
+    public let etag: String?
+
+    public init(usage: QuotaUsage, etag: String?) {
+      self.usage = usage
+      self.etag = etag
+    }
+  }
+
+  public static func fetchCurrentUsage(previous: UsageResponse?) async throws(CopilotUsageError) -> UsageResponse {
     guard let ghPath = ghPaths.first(where: FileManager.default.isExecutableFile(atPath:)) else {
       throw CopilotUsageError.ghNotFound
     }
@@ -23,20 +33,33 @@ public enum CopilotUsageClient {
     let data: Data
     let response: URLResponse
     do {
-      (data, response) = try await session.data(for: makeRequest(token: token), delegate: RedirectRefusal())
+      let request = makeRequest(token: token, etag: previous?.etag)
+      (data, response) = try await session.data(for: request, delegate: RedirectRefusal())
     } catch {
       throw CopilotUsageError.network
     }
     guard let httpResponse = response as? HTTPURLResponse else { throw CopilotUsageError.invalidResponse }
-    return try usage(from: data, statusCode: httpResponse.statusCode)
+    return try usageResponse(
+      from: data, statusCode: httpResponse.statusCode, etag: httpResponse.value(forHTTPHeaderField: "ETag"), previous: previous)
   }
 
-  public static func makeRequest(token: String) -> URLRequest {
+  public static func makeRequest(token: String, etag: String? = nil) -> URLRequest {
     var request = URLRequest(url: usageURL, cachePolicy: .reloadIgnoringLocalCacheData)
     request.setValue("token \(token)", forHTTPHeaderField: "Authorization")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.setValue("vscode/1.99.0", forHTTPHeaderField: "Editor-Version")
+    if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
     return request
+  }
+
+  public static func usageResponse(
+    from data: Data, statusCode: Int, etag: String?, previous: UsageResponse?
+  ) throws(CopilotUsageError) -> UsageResponse {
+    if statusCode == 304 {
+      guard let previous else { throw CopilotUsageError.invalidResponse }
+      return previous
+    }
+    return UsageResponse(usage: try usage(from: data, statusCode: statusCode), etag: etag)
   }
 
   public static func usage(from data: Data, statusCode: Int) throws(CopilotUsageError) -> QuotaUsage {

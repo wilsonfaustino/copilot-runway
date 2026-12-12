@@ -65,6 +65,7 @@ final class UsageStore {
   // reviews(author:) needs the login. It is fetched once and kept in memory only, until the app quits.
   @ObservationIgnored private var login: String?
   @ObservationIgnored private var lastReleaseCheck: Date?
+  @ObservationIgnored private var lastUsageResponse: CopilotUsageClient.UsageResponse?
   // The poll and the wake observer can both call refresh() at wake.
   @ObservationIgnored private var isRefreshing = false
   @ObservationIgnored private var absenceTracker = CopilotAbsenceTracker()
@@ -206,7 +207,9 @@ final class UsageStore {
     defer { isRefreshing = false }
     Task { await refreshReleaseIfDue() }
     do throws(CopilotUsageError) {
-      let usage = try await CopilotUsageClient.fetchCurrentUsage()
+      let usageResponse = try await CopilotUsageClient.fetchCurrentUsage(previous: lastUsageResponse)
+      lastUsageResponse = usageResponse
+      let usage = usageResponse.usage
       absenceTracker.observeSuccess()
       copilotState = .copilot
       // A store that runs across the reset drops the marks of the past cycle here.
