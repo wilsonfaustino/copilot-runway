@@ -533,6 +533,14 @@ Top categories (same local sessions):
   first search succeeds. "PRs" is open plus merged PRs (see GitHub outcomes). With no PRs it says
   "credits per PR authored: none, no PRs yet".
 
+## Credits used and limit (`CopilotUsageClient`)
+
+- The app polls `copilot_internal/user` every 5 minutes. It keeps the ETag of the last good response in
+  memory and sends it in `If-None-Match`. A `304` keeps the last usage and does not count against the
+  core rate limit.
+- A wake refresh is skipped when the last good refresh is less than 60 seconds old (the response has
+  `max-age=60`). "Refresh now" always sends the request.
+
 ## GitHub outcomes (`GitHubOutcomesClient`)
 
 Outcomes are counted for the `gh` user (`@me`) in one organization, set in Settings and stored in
@@ -559,7 +567,7 @@ The searches in the GraphQL request, one alias each:
 | `openPullRequests` | `org:<org> is:pr author:@me is:open created:>=<cycle start>` | `issueCount`, with `first: 0` |
 | `mergedPullRequests` | `org:<org> is:pr author:@me is:merged created:>=<cycle start>` | `issueCount`, with `first: 0` |
 | `reviewed` | `org:<org> is:pr reviewed-by:@me -author:@me updated:>=<cycle start>` | Your last review on each PR, 100 PRs per page |
-| `copilotReviews` | `author:@me is:pr updated:>=<cycle start>` | The reviews on each PR, 100 PRs per page |
+| `copilotReviews` | `author:@me is:pr reviewed-by:copilot-pull-request-reviewer[bot] updated:>=<cycle start>` | The reviews on each PR, 100 PRs per page |
 
 The commit search is `author:@me author-date:>=<cycle start> user:<org>`. These are the qualifiers that
 `gh search commits --owner` sent before. GraphQL search has no commit type, so commits use REST.
@@ -627,7 +635,8 @@ This count is separate from PRs reviewed. It counts Copilot code reviews on your
 - What it counts: reviews by `copilot-pull-request-reviewer` with `submittedAt` at or after the cycle
   start, on PRs where you are the author.
 - The query: the `copilotReviews` alias in the outcomes request, with search type `ISSUE` and the search
-  `author:@me is:pr updated:>=<cycle start>`. It reads `reviews(first: 100)` for each PR. Later pages
+  `author:@me is:pr reviewed-by:copilot-pull-request-reviewer[bot] updated:>=<cycle start>`. The `[bot]`
+  suffix is necessary: without it the search finds nothing. It reads `reviews(first: 100)` for each PR. Later pages
   use `copilotReviewDocument` with `-f q=<search> -f after=<cursor>`. There is no organization
   qualifier, because automatic reviews bill the PR author on any repo. The count does not need the
   organization setting: without one, the request holds only this search.

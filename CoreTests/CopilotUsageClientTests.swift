@@ -118,3 +118,38 @@ func premiumResponse(entitlement: Int, creditsUsed: Int, quotaRemaining: Double,
   #expect(CopilotUsageError.httpStatus(503).message == "GitHub returned HTTP 503.")
   #expect(CopilotUsageError.invalidResponse.message == "GitHub returned an unexpected response.")
 }
+
+@Test func requestWithEtagIsConditional() {
+  let request = CopilotUsageClient.makeRequest(token: "test-token", etag: "\"abc\"")
+  #expect(request.value(forHTTPHeaderField: "If-None-Match") == "\"abc\"")
+}
+
+@Test func requestWithoutEtagIsNotConditional() {
+  let request = CopilotUsageClient.makeRequest(token: "test-token")
+  #expect(request.value(forHTTPHeaderField: "If-None-Match") == nil)
+}
+
+@Test func okResponseKeepsUsageAndEtag() throws {
+  let response = try CopilotUsageClient.usageResponse(from: sampleResponse, statusCode: 200, etag: "\"abc\"", previous: nil)
+  #expect(response.usage == (try CopilotUsageClient.usage(from: sampleResponse, statusCode: 200)))
+  #expect(response.etag == "\"abc\"")
+}
+
+@Test func notModifiedKeepsPreviousResponse() throws {
+  let previous = try CopilotUsageClient.usageResponse(from: sampleResponse, statusCode: 200, etag: "\"abc\"", previous: nil)
+  let response = try CopilotUsageClient.usageResponse(from: Data(), statusCode: 304, etag: "\"abc\"", previous: previous)
+  #expect(response == previous)
+}
+
+@Test func notModifiedWithoutPreviousResponseIsInvalid() {
+  #expect(throws: CopilotUsageError.invalidResponse) {
+    try CopilotUsageClient.usageResponse(from: Data(), statusCode: 304, etag: nil, previous: nil)
+  }
+}
+
+@Test func wakeRefreshSkipsAResultUnderOneMinuteOld() {
+  let now = utcDate("2026-11-10T12:00:00Z")
+  #expect(!CopilotUsageClient.isWakeRefreshDue(lastRefresh: now.addingTimeInterval(-59), now: now))
+  #expect(CopilotUsageClient.isWakeRefreshDue(lastRefresh: now.addingTimeInterval(-60), now: now))
+  #expect(CopilotUsageClient.isWakeRefreshDue(lastRefresh: nil, now: now))
+}

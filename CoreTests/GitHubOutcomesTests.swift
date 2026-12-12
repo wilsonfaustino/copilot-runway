@@ -33,14 +33,14 @@ let outcomesCycleStart = utcDate("2026-10-01T00:00:00Z")
     "-f", "mergedQuery=org:example-org is:pr author:@me is:merged created:>=2026-10-01T00:00:00Z",
     "-f", "reviewedQuery=org:example-org is:pr reviewed-by:@me -author:@me updated:>=2026-10-01T00:00:00Z",
     "-f", "login=example-user",
-    "-f", "copilotQuery=author:@me is:pr updated:>=2026-10-01T00:00:00Z",
+    "-f", "copilotQuery=author:@me is:pr reviewed-by:copilot-pull-request-reviewer[bot] updated:>=2026-10-01T00:00:00Z",
   ])
 }
 
 @Test func outcomesArgumentsWithoutOrganizationSendOnlyTheCopilotSearch() throws {
   let arguments = GitHubOutcomesClient.outcomesArguments(organization: nil, login: nil, since: outcomesCycleStart)
   #expect(arguments.count == 6)
-  #expect(arguments.suffix(2) == ["-f", "copilotQuery=author:@me is:pr updated:>=2026-10-01T00:00:00Z"])
+  #expect(arguments.suffix(2) == ["-f", "copilotQuery=author:@me is:pr reviewed-by:copilot-pull-request-reviewer[bot] updated:>=2026-10-01T00:00:00Z"])
   // GraphQL rejects a declared variable that the document does not use.
   let document = try #require(arguments.first { $0.hasPrefix("query=") })
   #expect(!document.contains("$login"))

@@ -23,7 +23,7 @@ let copilotLogin = "copilot-pull-request-reviewer"
 
 @Test func copilotReviewQueryUsesOwnPullRequestsWithoutOrganization() {
   let query = GitHubOutcomesClient.copilotReviewSearchQuery(since: outcomesCycleStart)
-  #expect(query == "author:@me is:pr updated:>=2026-10-01T00:00:00Z")
+  #expect(query == "author:@me is:pr reviewed-by:copilot-pull-request-reviewer[bot] updated:>=2026-10-01T00:00:00Z")
   #expect(!query.contains("org:"))
 }
 
@@ -32,7 +32,7 @@ let copilotLogin = "copilot-pull-request-reviewer"
   #expect(Array(arguments.prefix(3)) == ["api", "graphql", "-f"])
   let document = try #require(arguments.first { $0.hasPrefix("query=") })
   #expect(!document.contains("author:@me"))
-  #expect(arguments.suffix(2) == ["-f", "q=author:@me is:pr updated:>=2026-10-01T00:00:00Z"])
+  #expect(arguments.suffix(2) == ["-f", "q=author:@me is:pr reviewed-by:copilot-pull-request-reviewer[bot] updated:>=2026-10-01T00:00:00Z"])
   #expect(!arguments.contains { $0.hasPrefix("after=") })
 }
 

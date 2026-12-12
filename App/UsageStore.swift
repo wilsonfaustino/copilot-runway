@@ -65,6 +65,8 @@ final class UsageStore {
   // reviews(author:) needs the login. It is fetched once and kept in memory only, until the app quits.
   @ObservationIgnored private var login: String?
   @ObservationIgnored private var lastReleaseCheck: Date?
+  // The last good usage response, for a conditional request. Memory only, like the login.
+  @ObservationIgnored private var lastUsageResponse: CopilotUsageClient.UsageResponse?
   // The poll and the wake observer can both call refresh() at wake.
   @ObservationIgnored private var isRefreshing = false
   @ObservationIgnored private var absenceTracker = CopilotAbsenceTracker()
@@ -90,7 +92,7 @@ final class UsageStore {
       object: nil,
       queue: .main
     ) { [weak self] _ in
-      Task { await self?.refresh() }
+      Task { await self?.refreshAfterWake() }
     }
     // The Settings toggle writes the mode with @AppStorage, so the store re-reads it and the menu bar redraws with no relaunch.
     NotificationCenter.default.addObserver(
@@ -194,6 +196,12 @@ final class UsageStore {
     return GaugeParts(copilot: MenuBarTitle.gaugeFraction(usage: gaugeUsage, mode: gaugeMode), portkey: 0)
   }
 
+  // The poll can run just before sleep, so a wake right after it does not send the request again.
+  private func refreshAfterWake() async {
+    guard CopilotUsageClient.isWakeRefreshDue(lastRefresh: lastRefresh, now: .now) else { return }
+    await refresh()
+  }
+
   func refresh() async {
     guard !isRefreshing else { return }
     #if DEBUG
@@ -206,7 +214,9 @@ final class UsageStore {
     defer { isRefreshing = false }
     Task { await refreshReleaseIfDue() }
     do throws(CopilotUsageError) {
-      let usage = try await CopilotUsageClient.fetchCurrentUsage()
+      let usageResponse = try await CopilotUsageClient.fetchCurrentUsage(previous: lastUsageResponse)
+      lastUsageResponse = usageResponse
+      let usage = usageResponse.usage
       absenceTracker.observeSuccess()
       copilotState = .copilot
       // A store that runs across the reset drops the marks of the past cycle here.

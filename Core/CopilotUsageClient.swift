@@ -9,7 +9,28 @@ public enum CopilotUsageClient {
   // A wake refresh can run before Wi-Fi is back, so the request waits for a connection up to this limit.
   static let resourceTimeout: TimeInterval = 30
 
-  public static func fetchCurrentUsage() async throws(CopilotUsageError) -> QuotaUsage {
+  // The minimum time between the last good refresh and a refresh at wake. The response has max-age=60.
+  public static let minimumWakeRefreshGap: TimeInterval = 60
+
+  // The menu item "Refresh now" does not use this check. Only a wake refresh skips a recent result.
+  public static func isWakeRefreshDue(lastRefresh: Date?, now: Date) -> Bool {
+    guard let lastRefresh else { return true }
+    return now.timeIntervalSince(lastRefresh) >= minimumWakeRefreshGap
+  }
+
+  // The usage and the ETag of the response that gave it. The ETag is not a secret, so the app keeps it in memory.
+  public struct UsageResponse: Equatable, Sendable {
+    public let usage: QuotaUsage
+    public let etag: String?
+
+    public init(usage: QuotaUsage, etag: String?) {
+      self.usage = usage
+      self.etag = etag
+    }
+  }
+
+  // With the previous response, the request is conditional. A 304 does not count against the rate limit.
+  public static func fetchCurrentUsage(previous: UsageResponse?) async throws(CopilotUsageError) -> UsageResponse {
     guard let ghPath = ghPaths.first(where: FileManager.default.isExecutableFile(atPath:)) else {
       throw CopilotUsageError.ghNotFound
     }
@@ -23,20 +44,34 @@ public enum CopilotUsageClient {
     let data: Data
     let response: URLResponse
     do {
-      (data, response) = try await session.data(for: makeRequest(token: token), delegate: RedirectRefusal())
+      let request = makeRequest(token: token, etag: previous?.etag)
+      (data, response) = try await session.data(for: request, delegate: RedirectRefusal())
     } catch {
       throw CopilotUsageError.network
     }
     guard let httpResponse = response as? HTTPURLResponse else { throw CopilotUsageError.invalidResponse }
-    return try usage(from: data, statusCode: httpResponse.statusCode)
+    return try usageResponse(
+      from: data, statusCode: httpResponse.statusCode, etag: httpResponse.value(forHTTPHeaderField: "ETag"), previous: previous)
   }
 
-  public static func makeRequest(token: String) -> URLRequest {
+  public static func makeRequest(token: String, etag: String? = nil) -> URLRequest {
     var request = URLRequest(url: usageURL, cachePolicy: .reloadIgnoringLocalCacheData)
     request.setValue("token \(token)", forHTTPHeaderField: "Authorization")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.setValue("vscode/1.99.0", forHTTPHeaderField: "Editor-Version")
+    if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
     return request
+  }
+
+  // 304 means the usage did not change since the previous response, so that response stays.
+  public static func usageResponse(
+    from data: Data, statusCode: Int, etag: String?, previous: UsageResponse?
+  ) throws(CopilotUsageError) -> UsageResponse {
+    if statusCode == 304 {
+      guard let previous else { throw CopilotUsageError.invalidResponse }
+      return previous
+    }
+    return UsageResponse(usage: try usage(from: data, statusCode: statusCode), etag: etag)
   }
 
   public static func usage(from data: Data, statusCode: Int) throws(CopilotUsageError) -> QuotaUsage {
