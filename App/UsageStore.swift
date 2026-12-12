@@ -65,7 +65,6 @@ final class UsageStore {
   // reviews(author:) needs the login. It is fetched once and kept in memory only, until the app quits.
   @ObservationIgnored private var login: String?
   @ObservationIgnored private var lastReleaseCheck: Date?
-  // The last good usage response, for a conditional request. Memory only, like the login.
   @ObservationIgnored private var lastUsageResponse: CopilotUsageClient.UsageResponse?
   // The poll and the wake observer can both call refresh() at wake.
   @ObservationIgnored private var isRefreshing = false
@@ -196,7 +195,6 @@ final class UsageStore {
     return GaugeParts(copilot: MenuBarTitle.gaugeFraction(usage: gaugeUsage, mode: gaugeMode), portkey: 0)
   }
 
-  // The poll can run just before sleep, so a wake right after it does not send the request again.
   private func refreshAfterWake() async {
     guard CopilotUsageClient.isWakeRefreshDue(lastRefresh: lastRefresh, now: .now) else { return }
     await refresh()

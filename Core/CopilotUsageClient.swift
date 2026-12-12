@@ -9,16 +9,14 @@ public enum CopilotUsageClient {
   // A wake refresh can run before Wi-Fi is back, so the request waits for a connection up to this limit.
   static let resourceTimeout: TimeInterval = 30
 
-  // The minimum time between the last good refresh and a refresh at wake. The response has max-age=60.
+  // The response has max-age=60.
   public static let minimumWakeRefreshGap: TimeInterval = 60
 
-  // The menu item "Refresh now" does not use this check. Only a wake refresh skips a recent result.
   public static func isWakeRefreshDue(lastRefresh: Date?, now: Date) -> Bool {
     guard let lastRefresh else { return true }
     return now.timeIntervalSince(lastRefresh) >= minimumWakeRefreshGap
   }
 
-  // The usage and the ETag of the response that gave it. The ETag is not a secret, so the app keeps it in memory.
   public struct UsageResponse: Equatable, Sendable {
     public let usage: QuotaUsage
     public let etag: String?
@@ -29,7 +27,6 @@ public enum CopilotUsageClient {
     }
   }
 
-  // With the previous response, the request is conditional. A 304 does not count against the rate limit.
   public static func fetchCurrentUsage(previous: UsageResponse?) async throws(CopilotUsageError) -> UsageResponse {
     guard let ghPath = ghPaths.first(where: FileManager.default.isExecutableFile(atPath:)) else {
       throw CopilotUsageError.ghNotFound
@@ -63,7 +60,6 @@ public enum CopilotUsageClient {
     return request
   }
 
-  // 304 means the usage did not change since the previous response, so that response stays.
   public static func usageResponse(
     from data: Data, statusCode: Int, etag: String?, previous: UsageResponse?
   ) throws(CopilotUsageError) -> UsageResponse {

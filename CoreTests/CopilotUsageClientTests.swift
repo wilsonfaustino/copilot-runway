@@ -131,7 +131,8 @@ func premiumResponse(entitlement: Int, creditsUsed: Int, quotaRemaining: Double,
 
 @Test func okResponseKeepsUsageAndEtag() throws {
   let response = try CopilotUsageClient.usageResponse(from: sampleResponse, statusCode: 200, etag: "\"abc\"", previous: nil)
-  #expect(response.usage == (try CopilotUsageClient.usage(from: sampleResponse, statusCode: 200)))
+  #expect(response.usage.creditsRemaining == 3142.7)
+  #expect(response.usage.entitlement == 12000)
   #expect(response.etag == "\"abc\"")
 }
 
