@@ -9,14 +9,6 @@ public enum CopilotUsageClient {
   // A wake refresh can run before Wi-Fi is back, so the request waits for a connection up to this limit.
   static let resourceTimeout: TimeInterval = 30
 
-  // The response has max-age=60.
-  public static let minimumWakeRefreshGap: TimeInterval = 60
-
-  public static func isWakeRefreshDue(lastRefresh: Date?, now: Date) -> Bool {
-    guard let lastRefresh else { return true }
-    return now.timeIntervalSince(lastRefresh) >= minimumWakeRefreshGap
-  }
-
   public struct UsageResponse: Equatable, Sendable {
     public let usage: QuotaUsage
     public let etag: String?

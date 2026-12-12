@@ -538,8 +538,6 @@ Top categories (same local sessions):
 - The app polls `copilot_internal/user` every 5 minutes. It keeps the ETag of the last good response in
   memory and sends it in `If-None-Match`. A `304` keeps the last usage and does not count against the
   core rate limit.
-- A wake refresh is skipped when the last good refresh is less than 60 seconds old (the response has
-  `max-age=60`). "Refresh now" always sends the request.
 
 ## GitHub outcomes (`GitHubOutcomesClient`)
 

@@ -147,10 +147,3 @@ func premiumResponse(entitlement: Int, creditsUsed: Int, quotaRemaining: Double,
     try CopilotUsageClient.usageResponse(from: Data(), statusCode: 304, etag: nil, previous: nil)
   }
 }
-
-@Test func wakeRefreshSkipsAResultUnderOneMinuteOld() {
-  let now = utcDate("2026-11-10T12:00:00Z")
-  #expect(!CopilotUsageClient.isWakeRefreshDue(lastRefresh: now.addingTimeInterval(-59), now: now))
-  #expect(CopilotUsageClient.isWakeRefreshDue(lastRefresh: now.addingTimeInterval(-60), now: now))
-  #expect(CopilotUsageClient.isWakeRefreshDue(lastRefresh: nil, now: now))
-}

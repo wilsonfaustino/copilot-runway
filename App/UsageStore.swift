@@ -91,7 +91,7 @@ final class UsageStore {
       object: nil,
       queue: .main
     ) { [weak self] _ in
-      Task { await self?.refreshAfterWake() }
+      Task { await self?.refresh() }
     }
     // The Settings toggle writes the mode with @AppStorage, so the store re-reads it and the menu bar redraws with no relaunch.
     NotificationCenter.default.addObserver(
@@ -193,11 +193,6 @@ final class UsageStore {
   var gaugeParts: GaugeParts {
     guard isPortkeyOnly else { return MenuBarTitle.gaugeParts(usage: usage, combined: combinedBudget, mode: gaugeMode) }
     return GaugeParts(copilot: MenuBarTitle.gaugeFraction(usage: gaugeUsage, mode: gaugeMode), portkey: 0)
-  }
-
-  private func refreshAfterWake() async {
-    guard CopilotUsageClient.isWakeRefreshDue(lastRefresh: lastRefresh, now: .now) else { return }
-    await refresh()
   }
 
   func refresh() async {
