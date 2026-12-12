@@ -85,6 +85,18 @@ import Testing
   #expect(ModelDisplayName.name(for: "gpt-6.2-sol") == "GPT-6.2 Sol")
 }
 
+@Test func gpt63AstraPricesMatchGitHubTable() {
+  let astraPrice = PriceTable.bundled["gpt-6.3-astra"]
+  #expect(astraPrice == ModelPrice(
+    standard: TokenRates(input: 8.00, cachedInput: 0.40, cacheWrite: 10.00, output: 40.00),
+    longContextThreshold: 272_000,
+    longContext: TokenRates(input: 16.00, cachedInput: 0.80, cacheWrite: 20.00, output: 60.00)
+  ))
+  #expect(astraPrice?.rates(promptTokens: 272_000).input == 8.00)
+  #expect(astraPrice?.rates(promptTokens: 272_001).input == 16.00)
+  #expect(ModelDisplayName.name(for: "gpt-6.3-astra") == "GPT-6.3 Astra")
+}
+
 @Test func bundledAnthropicPricesMatchGitHubTable() {
   #expect(PriceTable.bundled["claude-sonnet-4.6"] == ModelPrice(
     standard: TokenRates(input: 3.00, cachedInput: 0.30, cacheWrite: 3.75, output: 15.00)
