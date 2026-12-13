@@ -162,3 +162,71 @@ private func creditsSum(_ days: [DailyCredits]) -> Double {
   #expect(abs(creditsSum(both.previousByDay) - (creditsSum(piOnly.previousByDay) + creditsSum(ompOnly.previousByDay))) < 1e-9)
   #expect(Set(both.bySource.map(\.source)) == [.pi, .omp])
 }
+
+private func loadPiAndPortkeyCredits(ompFolder: String) -> SessionCredits {
+  SessionCredits.load(
+    since: fixtureCycleStart,
+    now: utcDate("2026-10-20T00:00:00Z"),
+    piDirectory: fixturesDirectory.appending(path: "pi/sessions"),
+    openCodeDirectory: fixturesDirectory.appending(path: "missing"),
+    ompDirectory: fixturesDirectory.appending(path: ompFolder),
+    copilotDirectory: fixturesDirectory.appending(path: "missing"),
+    priceURL: missingPriceURL
+  )
+}
+
+@Test func emptySessionCreditsHoldNothing() {
+  let empty = SessionCredits.empty
+  #expect(empty.byModel.isEmpty)
+  #expect(empty.byCategory.isEmpty)
+  #expect(empty.byModelAndCategory.isEmpty)
+  #expect(empty.bySource.isEmpty)
+  #expect(empty.byProject.isEmpty)
+  #expect(empty.bySession.isEmpty)
+  #expect(empty.byDay.isEmpty)
+  #expect(empty.previousByDay.isEmpty)
+  #expect(empty.cacheHits.isEmpty)
+  #expect(empty.lowCacheSentences.isEmpty)
+  #expect(empty.modelEfficiencyNote == nil)
+  #expect(empty.cycleComparisonSentence == nil)
+  #expect(empty.portkey == PortkeySpend(records: []))
+  #expect(empty.previousPortkey == PortkeySpend(records: []))
+  #expect(empty.portkeyByProject.isEmpty)
+  #expect(empty.warning == nil)
+}
+
+@Test func withoutCopilotClearsCopilotAggregates() {
+  let withoutCopilot = loadPiAndPortkeyCredits(ompFolder: "portkey/omp").withoutCopilot()
+  #expect(withoutCopilot.byModel.isEmpty)
+  #expect(withoutCopilot.byCategory.isEmpty)
+  #expect(withoutCopilot.byModelAndCategory.isEmpty)
+  #expect(withoutCopilot.bySource.isEmpty)
+  #expect(withoutCopilot.byProject.isEmpty)
+  #expect(withoutCopilot.bySession.isEmpty)
+  #expect(withoutCopilot.cacheHits.isEmpty)
+  #expect(withoutCopilot.lowCacheSentences.isEmpty)
+  #expect(withoutCopilot.modelEfficiencyNote == nil)
+  #expect(withoutCopilot.cycleComparisonSentence == nil)
+}
+
+@Test func withoutCopilotKeepsTheDaysWithZeroCredits() {
+  let loaded = loadPiAndPortkeyCredits(ompFolder: "portkey/omp")
+  let withoutCopilot = loaded.withoutCopilot()
+  #expect(creditsSum(loaded.byDay) > 0)
+  #expect(withoutCopilot.byDay.map(\.day) == loaded.byDay.map(\.day))
+  #expect(withoutCopilot.byDay.allSatisfy { $0.credits == 0 })
+  #expect(withoutCopilot.previousByDay.map(\.day) == loaded.previousByDay.map(\.day))
+  #expect(withoutCopilot.previousByDay.allSatisfy { $0.credits == 0 })
+}
+
+@Test func withoutCopilotKeepsPortkeyAndWarning() {
+  let loaded = loadPiAndPortkeyCredits(ompFolder: "portkey/omp")
+  let withoutCopilot = loaded.withoutCopilot()
+  #expect(loaded.portkey.requestCount > 0)
+  #expect(withoutCopilot.portkey == loaded.portkey)
+  #expect(withoutCopilot.previousPortkey == loaded.previousPortkey)
+  #expect(withoutCopilot.portkeyByProject == loaded.portkeyByProject)
+  let withWarning = loadPiAndPortkeyCredits(ompFolder: "pi/undecodable")
+  #expect(withWarning.warning != nil)
+  #expect(withWarning.withoutCopilot().warning == withWarning.warning)
+}

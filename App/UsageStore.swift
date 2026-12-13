@@ -23,23 +23,24 @@ final class UsageStore {
   private(set) var lastRefresh: Date?
   private(set) var usage: QuotaUsage?
   private(set) var combinedBudget: CombinedBudget?
-  private(set) var modelCredits: [ModelCredits] = []
-  private(set) var categoryCredits: [CategoryCredits] = []
-  private(set) var modelCategoryCredits: [ModelCategoryCredits] = []
-  private(set) var sourceCredits: [SourceCredits] = []
-  private(set) var projectCredits: [ProjectCredits] = []
-  private(set) var sessionSpends: [SessionSpend] = []
-  private(set) var dailyCredits: [DailyCredits] = []
-  private(set) var previousDailyCredits: [DailyCredits] = []
-  private(set) var cycleComparisonSentence: String?
-  private(set) var cacheHits: [ModelCacheHit] = []
-  private(set) var lowCacheSentences: [String] = []
-  private(set) var modelEfficiencyNote: String?
-  private(set) var sessionsWarning: String?
-  private(set) var portkeySpend = PortkeySpend(records: [])
-  private(set) var previousPortkeySpend = PortkeySpend(records: [])
+  private(set) var sessionCredits = SessionCredits.empty
+  var modelCredits: [ModelCredits] { sessionCredits.byModel }
+  var categoryCredits: [CategoryCredits] { sessionCredits.byCategory }
+  var modelCategoryCredits: [ModelCategoryCredits] { sessionCredits.byModelAndCategory }
+  var sourceCredits: [SourceCredits] { sessionCredits.bySource }
+  var projectCredits: [ProjectCredits] { sessionCredits.byProject }
+  var sessionSpends: [SessionSpend] { sessionCredits.bySession }
+  var dailyCredits: [DailyCredits] { sessionCredits.byDay }
+  var previousDailyCredits: [DailyCredits] { sessionCredits.previousByDay }
+  var cycleComparisonSentence: String? { sessionCredits.cycleComparisonSentence }
+  var cacheHits: [ModelCacheHit] { sessionCredits.cacheHits }
+  var lowCacheSentences: [String] { sessionCredits.lowCacheSentences }
+  var modelEfficiencyNote: String? { sessionCredits.modelEfficiencyNote }
+  var sessionsWarning: String? { sessionCredits.warning }
+  var portkeySpend: PortkeySpend { sessionCredits.portkey }
+  var previousPortkeySpend: PortkeySpend { sessionCredits.previousPortkey }
   // USD per project. Kept in Portkey-only mode, which clears the Copilot data.
-  private(set) var portkeyByProject: [ProjectCredits] = []
+  var portkeyByProject: [ProjectCredits] { sessionCredits.portkeyByProject }
   private(set) var copilotState = CopilotState.copilot
   // 0 or less counts as no budget.
   private(set) var portkeyBudgetUSD: Double?
@@ -232,9 +233,7 @@ final class UsageStore {
     if let absence = absenceTracker.absence {
       let resetDate = PortkeyOnly.resetDate(now: .now)
       let cycleStart = Runway.cycleStart(resetDate: resetDate)
-      let sessionCredits = await Task.detached(priority: .utility) {
-        SessionCredits.load(since: cycleStart, now: .now)
-      }.value
+      let sessionCredits = await Self.loadSessionCredits(since: cycleStart)
       refreshWithoutCopilot(absence: absence, sessionCredits: sessionCredits, resetDate: resetDate)
       return
     }
@@ -243,32 +242,19 @@ final class UsageStore {
     guard let usage else { return }
     Task { await refreshOutcomesIfDue() }
     let cycleStart = Runway.cycleStart(resetDate: usage.resetDate)
-    let sessionCredits = await Task.detached(priority: .utility) {
-      SessionCredits.load(since: cycleStart, now: .now)
-    }.value
+    let sessionCredits = await Self.loadSessionCredits(since: cycleStart)
     apply(sessionCredits)
     if let portkeyUsage = PortkeyBudget.usage(spentUSD: portkeySpend.totalUSD, budgetUSD: portkeyBudgetUSD, resetDate: usage.resetDate) {
       Task { await runwayNotifier.sendDueNotices(usage: portkeyUsage, days: runwayDays, subject: .portkey) }
     }
   }
 
+  private static func loadSessionCredits(since cycleStart: Date) async -> SessionCredits {
+    await Task.detached(priority: .utility) { SessionCredits.load(since: cycleStart, now: .now) }.value
+  }
+
   private func apply(_ sessionCredits: SessionCredits) {
-    modelCredits = sessionCredits.byModel
-    categoryCredits = sessionCredits.byCategory
-    modelCategoryCredits = sessionCredits.byModelAndCategory
-    sourceCredits = sessionCredits.bySource
-    projectCredits = sessionCredits.byProject
-    sessionSpends = sessionCredits.bySession
-    dailyCredits = sessionCredits.byDay
-    previousDailyCredits = sessionCredits.previousByDay
-    cycleComparisonSentence = sessionCredits.cycleComparisonSentence
-    cacheHits = sessionCredits.cacheHits
-    lowCacheSentences = sessionCredits.lowCacheSentences
-    modelEfficiencyNote = sessionCredits.modelEfficiencyNote
-    sessionsWarning = sessionCredits.warning
-    portkeySpend = sessionCredits.portkey
-    previousPortkeySpend = sessionCredits.previousPortkey
-    portkeyByProject = sessionCredits.portkeyByProject
+    self.sessionCredits = sessionCredits
     updateGauge()
   }
 
@@ -278,24 +264,11 @@ final class UsageStore {
     combinedBudget = nil
     portkeyOnlyResetDate = resetDate
     runwayDays = Self.savedRunwayDays(resetDate: resetDate)
-    apply(sessionCredits)
-    modelCredits = []
-    categoryCredits = []
-    modelCategoryCredits = []
-    sourceCredits = []
-    projectCredits = []
-    sessionSpends = []
-    cacheHits = []
-    lowCacheSentences = []
-    modelEfficiencyNote = nil
-    cycleComparisonSentence = nil
+    apply(sessionCredits.withoutCopilot())
     outcomes = nil
     copilotReviewCount = nil
     // A fetch in flight is now stale, and the next Copilot response fetches again at once.
     lastOutcomesFetch = nil
-    // The chart keeps its days and shows only Portkey.
-    dailyCredits = dailyCredits.map { DailyCredits(day: $0.day, credits: 0) }
-    previousDailyCredits = previousDailyCredits.map { DailyCredits(day: $0.day, credits: 0) }
     chooseNoCopilotState(absence: absence)
     lastRefresh = .now
     updateGauge()

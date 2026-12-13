@@ -61,46 +61,45 @@ public enum CopilotSessionParser {
   ) -> [Turn]? {
     let decoder = JSONDecoder()
     let timestampParser = TimestampParser()
-    let lines = fileData.split(separator: UInt8(ascii: "\n"))
     var decodedLineCount = 0
     var turns: [Turn] = []
     // The toolCallId of each tool call in turns, in the same order, so fileEdits can fill in apply_patch paths.
     var toolCallIds: [[String?]] = []
     var editedPathsByToolCallId: [String: [String]] = [:]
-    for line in lines {
-      guard let header = try? decoder.decode(EventHeader.self, from: Data(line)) else { continue }
+    let hasLines = JSONLLines.forEach(in: fileData) { line in
+      guard let header = try? decoder.decode(EventHeader.self, from: line) else { return }
       decodedLineCount += 1
       switch header.type {
       case "user.message":
-        guard let timestamp = timestampParser.date(from: header.timestamp) else { continue }
+        guard let timestamp = timestampParser.date(from: header.timestamp) else { return }
         turns.append(Turn(timestamp: timestamp, source: source))
         toolCallIds.append([])
       case "session.usage_record":
         guard let timestamp = timestampParser.date(from: header.timestamp),
-          let usage = try? decoder.decode(Event<UsageData>.self, from: Data(line)).data.usage,
+          let usage = try? decoder.decode(Event<UsageData>.self, from: line).data.usage,
           let record = record(from: usage, timestamp: timestamp, since: cycleStart, seenUsageIds: &seenUsageIds)
-        else { continue }
+        else { return }
         if turns.isEmpty {
           turns.append(Turn(timestamp: timestamp, source: source))
           toolCallIds.append([])
         }
         turns[turns.count - 1].records.append(record)
       case "assistant.message":
-        guard let toolRequests = try? decoder.decode(Event<MessageData>.self, from: Data(line)).data.toolRequests,
+        guard let toolRequests = try? decoder.decode(Event<MessageData>.self, from: line).data.toolRequests,
           !turns.isEmpty
-        else { continue }
+        else { return }
         turns[turns.count - 1].toolCalls += toolRequests.map(\.toolCall)
         toolCallIds[turns.count - 1] += toolRequests.map(\.toolCallId)
       case "tool.execution_complete":
-        guard let completion = try? decoder.decode(Event<CompletionData>.self, from: Data(line)).data,
+        guard let completion = try? decoder.decode(Event<CompletionData>.self, from: line).data,
           let toolCallId = completion.toolCallId, let fileEdits = completion.fileEdits
-        else { continue }
+        else { return }
         editedPathsByToolCallId[toolCallId, default: []] += fileEdits.compactMap(\.path)
       default:
-        continue
+        return
       }
     }
-    if !lines.isEmpty && decodedLineCount == 0 { return nil }
+    if hasLines && decodedLineCount == 0 { return nil }
     return turns.indices.compactMap { turnIndex in
       guard !turns[turnIndex].records.isEmpty else { return nil }
       var sessionTurn = turns[turnIndex]

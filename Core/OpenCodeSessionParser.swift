@@ -233,20 +233,28 @@ public enum OpenCodeSessionParser {
     return database
   }
 
-  private static func forEachRow(query: String, in database: OpaquePointer?, since cycleStartMilliseconds: Int64, body: (OpaquePointer?) -> Void) throws {
+  private static func withStatement<Result>(
+    _ query: String, in database: OpaquePointer?, body: (OpaquePointer?) throws -> Result
+  ) throws -> Result {
     var statement: OpaquePointer?
     guard sqlite3_prepare_v2(database, query, -1, &statement, nil) == SQLITE_OK else {
       sqlite3_finalize(statement)
       throw OpenCodeReadError.queryFailed
     }
     defer { sqlite3_finalize(statement) }
-    sqlite3_bind_int64(statement, 1, cycleStartMilliseconds)
-    var stepResult = sqlite3_step(statement)
-    while stepResult == SQLITE_ROW {
-      body(statement)
-      stepResult = sqlite3_step(statement)
+    return try body(statement)
+  }
+
+  private static func forEachRow(query: String, in database: OpaquePointer?, since cycleStartMilliseconds: Int64, body: (OpaquePointer?) -> Void) throws {
+    try withStatement(query, in: database) { statement in
+      sqlite3_bind_int64(statement, 1, cycleStartMilliseconds)
+      var stepResult = sqlite3_step(statement)
+      while stepResult == SQLITE_ROW {
+        body(statement)
+        stepResult = sqlite3_step(statement)
+      }
+      guard stepResult == SQLITE_DONE else { throw OpenCodeReadError.queryFailed }
     }
-    guard stepResult == SQLITE_DONE else { throw OpenCodeReadError.queryFailed }
   }
 
   private static func text(_ statement: OpaquePointer?, _ index: Int32) -> String? {
@@ -266,26 +274,14 @@ public enum OpenCodeSessionParser {
   }
 
   private static func tableExists(_ table: String, in database: OpaquePointer?) throws -> Bool {
-    var statement: OpaquePointer?
     let query = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '\(table)'"
-    guard sqlite3_prepare_v2(database, query, -1, &statement, nil) == SQLITE_OK else {
-      sqlite3_finalize(statement)
-      throw OpenCodeReadError.queryFailed
-    }
-    defer { sqlite3_finalize(statement) }
-    return sqlite3_step(statement) == SQLITE_ROW
+    return try withStatement(query, in: database) { sqlite3_step($0) == SQLITE_ROW }
   }
 
   // False when the table is missing or lacks one of the columns.
   private static func columnsExist(_ columns: [String], in table: String, database: OpaquePointer?) throws -> Bool {
-    var statement: OpaquePointer?
     let columnList = columns.map { "'\($0)'" }.joined(separator: ", ")
     let query = "SELECT count(*) FROM pragma_table_info('\(table)') WHERE name IN (\(columnList))"
-    guard sqlite3_prepare_v2(database, query, -1, &statement, nil) == SQLITE_OK else {
-      sqlite3_finalize(statement)
-      throw OpenCodeReadError.queryFailed
-    }
-    defer { sqlite3_finalize(statement) }
-    return sqlite3_step(statement) == SQLITE_ROW && sqlite3_column_int(statement, 0) == columns.count
+    return try withStatement(query, in: database) { sqlite3_step($0) == SQLITE_ROW && sqlite3_column_int($0, 0) == columns.count }
   }
 }

@@ -27,6 +27,23 @@ public struct SessionCredits: Sendable {
   public let portkeyByProject: [ProjectCredits]
   public let warning: String?
 
+  public static let empty = SessionCredits(
+    byModel: [], byCategory: [], byModelAndCategory: [], bySource: [], byProject: [], bySession: [], byDay: [],
+    previousByDay: [], cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil, cycleComparisonSentence: nil,
+    portkey: PortkeySpend(records: []), previousPortkey: PortkeySpend(records: []), portkeyByProject: [], warning: nil
+  )
+
+  // For a user with no Copilot. The day lists keep their days with 0 credits, so the chart shows only Portkey.
+  public func withoutCopilot() -> SessionCredits {
+    SessionCredits(
+      byModel: [], byCategory: [], byModelAndCategory: [], bySource: [], byProject: [], bySession: [],
+      byDay: byDay.map { DailyCredits(day: $0.day, credits: 0) },
+      previousByDay: previousByDay.map { DailyCredits(day: $0.day, credits: 0) },
+      cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil, cycleComparisonSentence: nil,
+      portkey: portkey, previousPortkey: previousPortkey, portkeyByProject: portkeyByProject, warning: warning
+    )
+  }
+
   public static func load(
     since cycleStart: Date,
     now: Date,

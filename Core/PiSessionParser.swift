@@ -67,20 +67,19 @@ public enum PiSessionParser {
     portkeyRecords: inout [PortkeyRecord]
   ) -> [Turn]? {
     let decoder = JSONDecoder()
-    let lines = fileData.split(separator: UInt8(ascii: "\n"))
     var decodedLineCount = 0
     var turns: [Turn] = []
     var currentTurn: Turn?
     var currentTurnPortkeyRecords: [PortkeyRecord] = []
     var header: SessionHeader?
-    for line in lines {
-      guard let entry = try? decoder.decode(Entry.self, from: Data(line)) else { continue }
+    let hasLines = JSONLLines.forEach(in: fileData) { line in
+      guard let entry = try? decoder.decode(Entry.self, from: line) else { return }
       decodedLineCount += 1
       // omp writes a title entry before the header, so the header is the first session entry, not the first line.
       if entry.type == "session", header == nil {
-        header = try? decoder.decode(SessionHeader.self, from: Data(line))
+        header = try? decoder.decode(SessionHeader.self, from: line)
       }
-      guard entry.type == "message", let message = entry.message else { continue }
+      guard entry.type == "message", let message = entry.message else { return }
       switch message.role {
       case "user":
         if let currentTurn {
@@ -100,10 +99,10 @@ public enum PiSessionParser {
         }
         currentTurn = turn
       default:
-        continue
+        return
       }
     }
-    if !lines.isEmpty && decodedLineCount == 0 { return nil }
+    if hasLines && decodedLineCount == 0 { return nil }
     if let currentTurn {
       turns.append(currentTurn)
       portkeyRecords += PortkeyRecord.categorized(currentTurnPortkeyRecords, turn: currentTurn, splitAt: splitAt)
