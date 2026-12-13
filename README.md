@@ -96,59 +96,54 @@ The tabs depend on your data:
 
 | Your data | Tabs |
 |---|---|
-| Copilot and Portkey data | General, Copilot and Portkey |
-| Copilot data and no Portkey data | General and Copilot |
-| Portkey data and no Copilot (see "Without Copilot") | General and Portkey. The Copilot tab shows "Copilot data is off" and you cannot select it. |
-| No data | General only |
+| Copilot and Portkey data | Overview, Copilot and Portkey |
+| Copilot data and no Portkey data | Overview and Copilot |
+| Portkey data and no Copilot (see "Without Copilot") | Overview and Portkey. The Copilot tab shows "Copilot data is off" and you cannot select it. |
+| No data | Overview only |
 
 The Portkey tab shows when there are Portkey messages this cycle or a Portkey budget (see "Portkey").
-In Portkey only mode, the General row shows the Portkey status.
+In Portkey only mode, the Overview row shows the Portkey status.
 
 Open or hide the sidebar with the sidebar button in the toolbar, Cmd-Ctrl-S, or View > Show
 Sidebar or Hide Sidebar. The width is 200 to 260 pt. The app saves the last tab, the open or
-hidden state and the width. If the saved tab is not in the sidebar, the window opens on General.
+hidden state and the width. If the saved tab is not in the sidebar, the window opens on Overview.
 
-Each tab scrolls on its own.
+Each tab scrolls on its own. The chart controls carry across tabs while the window is open.
 
-#### General
+- **Daily** shows local usage by UTC date. The dashed line shows the same average as the daily
+  burn card, including GitHub usage that does not appear in local sessions.
+- **Cumulative** shows the running local total. With a budget, the dashed line shows how much
+  of the budget you could use by the end of each date at an even pace. It follows the workday
+  and days off settings.
+- **Last cycle** adds a dotted line for the previous cycle. Hover over a date for the amounts.
+  The comparison sentence uses complete days through yesterday and needs at least five active
+  days in the corresponding part of the previous cycle.
 
-- A banner with the run-out sentence. When the credits run out before the reset, it gives the
-  highest daily burn that still reaches the reset. It also gives the category with the largest
-  share of local credits. With a Portkey budget set, the banner uses the combined budget in USD
-  and gives the average daily burn of Copilot and of Portkey.
-- Cards for days of runway and percent remaining.
-- A daily burn chart for the cycle, one bar per UTC day from local sessions, with a line at the
-  GitHub average daily burn. Select a bar to see the credits for that day.
-- A dashed line for last cycle, paired by day of the cycle, when last cycle has credits. Hover a
-  day to see both cycles. A sentence under the chart title compares this cycle with the same days
-  of last cycle. Today is left out. The sentence shows only when last cycle has at least 5 days
-  with credits in the paired days.
-- A By provider card with one row for Copilot and one for Portkey: a bar of the budget left or spent,
-  the amount and the average burn per day (or workday, as the runway counts) in USD. Click a row to open that tab.
-- A By task card in USD: local Copilot credits at $0.01 each plus Portkey spend, per task category, with the same
-  categories and colors as the By task card on the Copilot tab, highest spend first. Each Portkey request gets the
-  category of its session turn. A Portkey request with no price adds nothing.
+#### Overview
 
-In Portkey only mode, General shows a Portkey banner, the Portkey cards, the daily burn chart and the By task card
-in USD, with Portkey spend only.
+The banner calls out the first provider projected to run out before reset, even when the combined
+budget has money left. The cards show the amount remaining, average burn, projected balance or
+shortfall at reset, and cost per authored PR. Click a provider row to inspect its budget.
+
+With both budgets set, Overview converts Copilot credits at $0.01 each and adds Portkey spend.
+Without a combined budget, the budget cards and chart follow Copilot when available. The local
+task, project, model and agent breakdowns include priced sessions from both providers in USD.
+The attribution line explains differences between GitHub usage and local estimates.
 
 #### Copilot
 
-- Cards for days of runway, percent remaining, average daily burn and credits per PR authored.
-  They stay in credits, also with a Portkey budget.
-- The daily burn chart, in credits, with the same last cycle line.
-- Local credits by task category, by model and by agent (OpenCode, Pi, omp, Copilot CLI or Copilot app).
-- A "By project" card with local credits by project. The app names a project from the repo root,
-  so worktree sessions count with their repo. All Copilot app chats count as one project, "Copilot app chats".
-  The card shows the top 5 projects and folds the rest into "Other projects".
-- A "Top sessions" list with the 5 most expensive sessions of this cycle. Each label has the date,
-  the agent, the top model and the biggest task. It has no prompt text and no titles.
-- A note with the percent of GitHub credits that local sessions do not explain, and the number of
-  models with no price.
+The cards and chart use credits. The model bars show the task mix within each model. Below them
+are credits by agent, task and project, followed by the five most expensive sessions. Linked
+worktrees count with their repo. The five largest projects appear by name, with the rest grouped
+under "Other projects".
 
 #### Portkey
 
-The Portkey section. See "Portkey".
+The cards and chart use USD. Cost per 1,000 requests uses only requests with a recorded price.
+The model table shows active agents, followed by spend by agent, task, project and session.
+Requests without session IDs still count toward spend but cannot be ranked as sessions.
+Session labels on both tabs use the date, agent, top model and biggest task. They exclude
+prompts and session titles.
 
 #### Copy summary
 
@@ -177,12 +172,11 @@ When your Pi, omp or OpenCode sessions send messages through Portkey (any provid
 contains "portkey"), the popover shows a Portkey card under the Copilot numbers, and the
 Dashboard has a Portkey tab. The amounts are USD, not Copilot credits. With a Portkey
 budget set, the gauge, the runway days and the run-out date combine the Copilot limit in USD
-and the Portkey budget, and the gauge draws them in two tones. The burn rate, the breakdowns
-and Copy summary stay Copilot only.
+and the Portkey budget, and the gauge draws them in two tones. Copy summary stays Copilot only.
 
 - The card shows the spend this cycle, the request count, the spend by model and by agent, and
   one insight sentence. With Copilot, the cycle is the Copilot cycle. Without Copilot, see "Without Copilot".
-- The Portkey tab shows the spend, the requests, the average cost per request, a model by
+- The Portkey tab shows the spend, the requests, the cost per 1,000 priced requests, a model by
   agent table and agent share bars.
 - The cost is the cost each agent stores in its session files. The app makes no call to Portkey.
   A message without a stored cost, or with tokens and a cost of 0, counts as a request and adds
@@ -222,9 +216,8 @@ In this mode:
 - The header shows a "Portkey only" chip and a sentence on why Copilot data is off.
 - With no Portkey requests this month and no budget, the app shows the error and a short card
   that explains how to set a budget.
-- The popover and the Dashboard hide the Copilot credit cards, By model (credits), Outcomes,
-  By task (credits), By agent (credits), By project and Top sessions. The General By task card shows Portkey
-  spend in USD.
+- The popover and Dashboard hide Copilot credits and GitHub outcomes. Overview and Portkey show
+  the available local spending breakdowns in USD.
 - "Copy summary" is off. Share sends only the image.
 
 ### Task categories
@@ -233,7 +226,7 @@ The app puts each turn of each local session in one category: Debugging, Impleme
 Review, Investigation, Planning or Uncategorized. Fixed rules on the tool calls of the turn
 decide the category, checked in this order: Debugging, Implementation, Review, Planning by agent,
 Investigation, Planning by output tokens, Uncategorized. No model call is made.
-Portkey requests in a turn get the category of that turn, for the General By task card.
+Portkey requests in a turn get the category of that turn, for the Overview By task card.
 See [Category rules](#category-rules).
 
 ### Credits per PR authored
@@ -550,7 +543,7 @@ cover the mode without Copilot:
 - `no-copilot-empty`: no Copilot, no Portkey requests and no budget.
 
 The `typical-portkey` name has the typical Copilot data and Portkey requests with a budget. The Dashboard
-shows the General, Copilot and Portkey tabs.
+shows the Overview, Copilot and Portkey tabs.
 
 ### Repo layout
 

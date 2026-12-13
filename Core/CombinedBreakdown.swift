@@ -42,6 +42,14 @@ public enum CombinedBreakdown {
     )
   }
 
+  // Merge by the resolved project name before folding small projects into the remainder.
+  public static func projects(copilot: [ProjectCredits], portkey: [ProjectCredits]) -> [ProjectCredits] {
+    var totals: [String: Double] = [:]
+    for project in copilot { totals[project.name, default: 0] += project.credits * Credits.usdPerCredit }
+    for project in portkey { totals[project.name, default: 0] += project.credits }
+    return ProjectName.rankedUSD(totals)
+  }
+
   // Spend from both providers for one agent adds into one row. Highest spend first, then by source, as Credits.bySource.
   public static func agents(copilot: [SourceCredits], portkey: PortkeySpend) -> ShareBreakdown {
     var usdBySource: [SessionSource: Double] = [:]

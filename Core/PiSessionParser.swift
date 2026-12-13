@@ -87,9 +87,9 @@ public enum PiSessionParser {
           portkeyRecords += PortkeyRecord.categorized(currentTurnPortkeyRecords, turn: currentTurn, splitAt: splitAt)
         }
         currentTurnPortkeyRecords = []
-        currentTurn = Turn(timestamp: date(milliseconds: message.timestamp ?? 0), source: source, directory: header?.cwd)
+        currentTurn = Turn(timestamp: date(milliseconds: message.timestamp ?? 0), source: source, sessionId: header?.id, directory: header?.cwd)
       case "assistant":
-        var turn = currentTurn ?? Turn(timestamp: date(milliseconds: message.timestamp ?? 0), source: source, directory: header?.cwd)
+        var turn = currentTurn ?? Turn(timestamp: date(milliseconds: message.timestamp ?? 0), source: source, sessionId: header?.id, directory: header?.cwd)
         turn.toolCalls += message.toolCalls
         if let record = record(from: message, since: cycleStart, seenResponseIds: &seenResponseIds) {
           turn.records.append(record)

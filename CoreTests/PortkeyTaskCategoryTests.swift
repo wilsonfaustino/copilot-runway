@@ -19,6 +19,7 @@ private func categoriesByHour(_ records: [PortkeyRecord]) -> [Int: TaskCategory]
     portkeyRecords: &portkeyRecords
   ).turns
   #expect(categoriesByHour(portkeyRecords) == expectedCategoriesByHour)
+  #expect(portkeyRecords.allSatisfy { $0.sessionId == "session-portkey-tasks" })
   // Portkey-only turns are dropped after they are categorized. The mixed turn stays, with the category of its Portkey record.
   #expect(turns.map(TaskCategorizer.category(of:)) == [.investigation])
   #expect(turns.flatMap(\.records).map(\.model) == ["gpt-6-luna"])
@@ -29,6 +30,7 @@ private func categoriesByHour(_ records: [PortkeyRecord]) -> [Int: TaskCategory]
   defer { try? FileManager.default.removeItem(at: dataDirectory) }
   let openCodeRead = try OpenCodeSessionParser.read(inDirectory: dataDirectory, since: fixtureCycleStart)
   #expect(categoriesByHour(openCodeRead.portkeyRecords) == expectedCategoriesByHour)
+  #expect(openCodeRead.portkeyRecords.allSatisfy { $0.sessionId != nil })
   #expect(openCodeRead.turns.map(TaskCategorizer.category(of:)) == [.investigation])
   #expect(openCodeRead.turns.flatMap(\.records).map(\.model) == ["gpt-6-luna"])
 }

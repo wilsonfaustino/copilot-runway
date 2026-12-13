@@ -1,12 +1,9 @@
 import AppKit
-import Charts
 import Core
 import SwiftUI
 
 struct DashboardView: View {
   static let windowId = "dashboard"
-  // Neutral, because the chart is the total over every dimension and the task card uses its own hues.
-  static let barColor = Color.primary.opacity(0.5)
   static let cardTitleFont = Font.system(size: 13, weight: .semibold)
   // Days are UTC days (see Core/README.md), so their labels are formatted in UTC too.
   static let dayLabelStyle = Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).month(.abbreviated).day()
@@ -43,7 +40,7 @@ struct DashboardView: View {
         case .copilot: copilotTab
         case .portkey: portkeyTab
         }
-        if tab != .portkey, let sessionsWarning = usageStore.sessionsWarning {
+        if let sessionsWarning = usageStore.sessionsWarning {
           Text(sessionsWarning)
             .foregroundStyle(.orange)
         }
@@ -63,87 +60,145 @@ struct DashboardView: View {
     RunwayHealth(usage: usageStore.gaugeUsage, hasError: usageStore.hasUsageError, now: .now, days: usageStore.runwayDays)
   }
 
+  @State private var cumulative = false
+  @State private var compare = true
+
+  private func forecast(_ usage: QuotaUsage, name: String, unit: BudgetUnit) -> DashboardForecast {
+    DashboardForecast(name: name, usage: usage, unit: unit, now: .now, days: usageStore.runwayDays)
+  }
+
+  private func portkeyUsage(resetDate: Date) -> QuotaUsage? {
+    PortkeyBudget.usage(spentUSD: usageStore.portkeySpend.totalUSD, budgetUSD: usageStore.portkeyBudgetUSD, resetDate: resetDate)
+  }
+
   @ViewBuilder
   private var generalTab: some View {
     switch usageStore.copilotState {
     case .copilot:
       if let usage = usageStore.usage {
-        insightBanner(
-          RunwayInsight.banner(
-            usage: usage, errorMessage: usageStore.errorMessage, categoryCredits: usageStore.categoryCredits, now: .now,
-            days: usageStore.runwayDays, combined: usageStore.combinedBudget
-          ),
-          health: gaugeHealth
-        )
+        let combined = usageStore.combinedBudget
+        let budget = combined?.usage ?? usage
+        let unit: BudgetUnit = combined == nil ? .credits : .usd
+        let copilot = forecast(usage, name: "Copilot", unit: .credits)
+        let portkey = portkeyUsage(resetDate: usage.resetDate).map { forecast($0, name: "Portkey", unit: .usd) }
+        let outlook = combined.map { forecast($0.usage, name: "Combined budget", unit: .usd) } ?? copilot
+        let risk = DashboardForecast.firstAtRisk([copilot, portkey].compactMap { $0 })
+        if let error = usageStore.errorMessage {
+          insightBanner((error, "Showing the last successful refresh."), health: .unavailable)
+        } else if let risk {
+          insightBanner((risk.headline, risk.detail), health: risk.health)
+        } else if combined != nil, budget.creditsUsed > 0, budget.resetDate > .now {
+          insightBanner(("Both providers are on track for \(day(budget.resetDate)).", outlook.detail), health: outlook.health)
+        } else {
+          insightBanner((outlook.headline, outlook.detail), health: outlook.health)
+        }
         HStack(alignment: .top, spacing: Theme.Spacing.regular) {
-          runwayCard(usage: usageStore.gaugeUsage ?? usage, health: gaugeHealth)
-          remainingCard(usage: usageStore.gaugeUsage ?? usage, health: gaugeHealth, combined: usageStore.combinedBudget)
-          averageDailyBurnCard(usage: usage, combined: usageStore.combinedBudget)
+          remainingCard(budget, unit: unit, health: gaugeHealth, combined: combined)
+          averageCard(spent: budget.creditsUsed, resetDate: budget.resetDate, unit: unit)
+          projectionCard(outlook, unit: unit, resetDate: budget.resetDate)
           outcomesCard(usage: usage, showsUSD: true)
         }
         .fixedSize(horizontal: false, vertical: true)
-        dailyBurnChart(resetDate: usage.resetDate, health: gaugeHealth)
-        providerCard(usage: usage)
-        combinedTaskCard
-        combinedModelAndAgentCards
+        providerCard(usage: usage, copilot: copilot, portkey: portkey)
+        attribution(usage, overview: true)
+        burnChart(resetDate: usage.resetDate, budget: budget, unit: unit)
+        overviewBreakdowns
       } else {
         errorText
       }
     case .portkeyOnly(let absence):
       if let resetDate = usageStore.cycleResetDate {
-        insightBanner(
-          RunwayInsight.portkeyOnlyBanner(
-            usage: usageStore.gaugeUsage, spentUSD: usageStore.portkeySpend.totalUSD, absence: absence, now: .now,
-            days: usageStore.runwayDays
-          ),
-          health: gaugeHealth
-        )
-        portkeyOnlyKPIRow(resetDate: resetDate, health: gaugeHealth)
-        dailyBurnChart(resetDate: resetDate, health: gaugeHealth)
-        combinedTaskCard
-        combinedModelAndAgentCards
+        portkeySummary(resetDate: resetDate, absence: absence)
+        overviewBreakdowns
       }
     case .noPortkeyData:
       errorText
     }
   }
 
-  // Copilot only: no combined budget, so the banner, the cards and the chart stay in credits.
+  private var overviewBreakdowns: some View {
+    Grid(horizontalSpacing: Theme.Spacing.section, verticalSpacing: Theme.Spacing.section) {
+      GridRow {
+        combinedTaskCard
+        projectsCard(CombinedBreakdown.projects(copilot: usageStore.projectCredits, portkey: usageStore.portkeyByProject))
+      }
+      GridRow {
+        combinedModelCard
+        combinedAgentCard
+      }
+    }
+  }
+
   @ViewBuilder
   private var copilotTab: some View {
     if let usage = usageStore.usage {
-      let health = copilotHealth
-      insightBanner(
-        RunwayInsight.banner(
-          usage: usage, errorMessage: usageStore.errorMessage, categoryCredits: usageStore.categoryCredits, now: .now,
-          days: usageStore.runwayDays, combined: nil
-        ),
-        health: health
-      )
+      let outlook = forecast(usage, name: "Copilot", unit: .credits)
+      if let error = usageStore.errorMessage {
+        insightBanner((error, "Showing the last successful refresh."), health: .unavailable)
+      } else {
+        insightBanner((outlook.headline, outlook.detail), health: outlook.health)
+      }
       HStack(alignment: .top, spacing: Theme.Spacing.regular) {
-        runwayCard(usage: usage, health: health)
-        remainingCard(usage: usage, health: health, combined: nil)
-        averageDailyBurnCard(usage: usage, combined: nil)
+        remainingCard(usage, unit: .credits, health: copilotHealth)
+        averageCard(spent: usage.creditsUsed, resetDate: usage.resetDate, unit: .credits)
+        usedCard(usage)
         outcomesCard(usage: usage, showsUSD: false)
       }
       .fixedSize(horizontal: false, vertical: true)
-      dailyBurnChart(resetDate: usage.resetDate, health: health, allowsUSD: false)
-      HStack(alignment: .top, spacing: Theme.Spacing.regular) {
+      attribution(usage, overview: false)
+      burnChart(resetDate: usage.resetDate, budget: usage, unit: .credits)
+      modelCard(usage: usage)
+      agentCard(usage: usage)
+      HStack(alignment: .top, spacing: Theme.Spacing.section) {
         taskCard
-        modelCard(usage: usage)
-        agentCard(usage: usage)
+        projectCard
       }
       .fixedSize(horizontal: false, vertical: true)
-      projectCard
       topSessionsCard
     } else {
       errorText
     }
   }
 
-  // The Portkey cycle is the Copilot cycle, so it has a reset date also while Copilot loads.
   private var portkeyTab: some View {
-    portkeySection(resetDate: usageStore.cycleResetDate ?? PortkeyOnly.resetDate(now: .now))
+    let reset = usageStore.cycleResetDate ?? PortkeyOnly.resetDate(now: .now)
+    let spend = usageStore.portkeySpend
+    return Group {
+      portkeySummary(resetDate: reset)
+      if !spend.byModel.isEmpty {
+        PortkeyModelTable(spend: spend)
+        agentStrip(breakdown: CombinedBreakdown.agents(copilot: [], portkey: spend), sources: spend.bySource.map(\.source))
+        HStack(alignment: .top, spacing: Theme.Spacing.section) {
+          shareCard(
+            title: "By task",
+            breakdown: CombinedTaskSpend.breakdown(copilot: [], portkeyRecords: spend.records),
+            colors: taskColors, marksSmallShares: true
+          )
+          projectsCard(usageStore.portkeyByProject)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        portkeySessions
+      } else {
+        Text("No Portkey requests in this cycle.").foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  private func attribution(_ usage: QuotaUsage, overview: Bool) -> some View {
+    let total = usageStore.categoryCredits.reduce(0) { $0 + $1.credits }
+    let portkey = overview && usageStore.combinedBudget != nil ? usageStore.portkeySpend.totalUSD : nil
+    return VStack(alignment: .leading, spacing: 4) {
+      if overview, usageStore.combinedBudget == nil, usageStore.portkeySpend.requestCount > 0 {
+        Text("Budget metrics and the chart cover Copilot only. Local breakdowns include Portkey.")
+      }
+      Text(DashboardAttribution.summary(github: usage.creditsUsed, local: total, portkeyUSD: portkey))
+      if overview, let note = usageStore.portkeySpend.unpricedNote {
+        Text("Portkey · " + note)
+      }
+    }
+    .font(.system(size: 12.5))
+    .foregroundStyle(.secondary)
+    .textSelection(.enabled)
   }
 
   private var errorText: some View {
@@ -187,7 +242,9 @@ struct DashboardView: View {
   }
 
   private func bannerSymbolName(health: RunwayHealth) -> String {
-    if usageStore.hasUsageError, let usageError = usageStore.usageError { return RunwayGlyph.menuBarSymbolName(error: usageError) }
+    if selection.tab != .portkey, usageStore.hasUsageError, let usageError = usageStore.usageError {
+      return RunwayGlyph.menuBarSymbolName(error: usageError)
+    }
     switch health {
     case .healthy: return "checkmark.circle"
     case .short: return "exclamationmark.triangle"
@@ -201,7 +258,7 @@ struct DashboardView: View {
   private func kpiCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.small) {
       Text(title)
-        .font(.system(size: 12))
+        .font(.system(size: 12.5))
         .foregroundStyle(.secondary)
       content()
     }
@@ -213,78 +270,66 @@ struct DashboardView: View {
 
   private func kpiDetail(_ text: String) -> some View {
     Text(text)
-      .font(.system(size: 12))
+      .font(.system(size: 12.5))
       .monospacedDigit()
   }
 
-  private func runwayCard(
-    usage: QuotaUsage, health: RunwayHealth, figureSize: CGFloat = 34, lastsTheCycle: Bool? = nil
-  ) -> some View {
-    kpiCard("Runway") {
-      if usage.isUnlimited {
-        Text("∞").bigFigureStyle(size: 34)
-        kpiDetail("Unlimited plan")
-      } else if lastsTheCycle ?? Runway.lastsTheCycle(usage: usage, now: .now, days: usageStore.runwayDays) {
-        Text("Lasts the cycle")
-          .bigFigureStyle(size: 22)
-          .foregroundStyle(Theme.accent(health))
-        kpiDetail(RunwayInsight.resetCaption(usage: usage))
-      } else if let wholeDays = Runway.wholeDaysLeft(usage: usage, now: .now, days: usageStore.runwayDays),
-        let runOutDate = Runway.runOutDate(usage: usage, now: .now, days: usageStore.runwayDays)
-      {
-        Text("\(wholeDays) \(usageStore.runwayDays.dayWord(count: wholeDays))")
-          .bigFigureStyle(size: figureSize)
-          .foregroundStyle(Theme.accent(health))
-        kpiDetail("Run-out \(day(max(runOutDate, .now)))")
-      } else {
-        Text("--").bigFigureStyle(size: figureSize)
-        kpiDetail("No burn yet")
-      }
-    }
+  private func amount(_ value: Double, unit: BudgetUnit) -> String {
+    unit == .usd ? PortkeySpend.formatted(value) : Credits.formatted(value)
   }
 
-  private func remainingCard(usage: QuotaUsage, health: RunwayHealth, combined: CombinedBudget?) -> some View {
-    let gaugeMode = usageStore.gaugeMode
-    return kpiCard(gaugeMode == .spent ? "Spent" : "Remaining") {
+  private func remainingCard(_ usage: QuotaUsage, unit: BudgetUnit, health: RunwayHealth, combined: CombinedBudget? = nil) -> some View {
+    kpiCard("Remaining") {
       if usage.isUnlimited {
-        Text("Unlimited").bigFigureStyle(size: 34)
-        kpiDetail("\(Credits.formatted(usage.creditsUsed)) used")
+        Text("Unlimited").bigFigureStyle()
       } else {
-        Text("\(Runway.wholeGaugePercent(usage: usage, mode: gaugeMode))%").bigFigureStyle(size: 34)
-        if combined != nil {
-          let accent = Theme.accent(health)
-          combinedBar(parts: usageStore.gaugeParts, color: accent)
-          kpiDetail("\(PortkeySpend.formatted(usage.creditsUsed)) of \(PortkeySpend.formatted(usage.entitlement)) used")
+        Text(amount(max(0, usage.creditsRemaining), unit: unit)).bigFigureStyle()
+        if let combined {
+          combinedBar(parts: combined.parts(mode: .left), color: Theme.accent(health))
         } else {
-          shareBar(fraction: MenuBarTitle.gaugeFraction(usage: usage, mode: gaugeMode), color: Theme.accent(health))
-          kpiDetail("\(Credits.formatted(usage.creditsUsed)) of \(Credits.formatted(usage.entitlement)) used")
+          shareBar(fraction: MenuBarTitle.gaugeFraction(usage: usage, mode: .left), color: Theme.accent(health))
         }
+        let percent = Runway.wholeGaugePercent(usage: usage, mode: .left)
+        kpiDetail("\(percent)% of \(amount(usage.entitlement, unit: unit))\(unit == .credits ? " credits" : "")")
       }
     }
   }
 
-  // In USD for a combined budget, else in Copilot credits.
-  private func averageDailyBurnCard(usage: QuotaUsage, combined: CombinedBudget?) -> some View {
-    let runwayDays = usageStore.runwayDays
+  private func averageCard(spent: Double, resetDate: Date, unit: BudgetUnit) -> some View {
+    let days = usageStore.runwayDays
+    let average = Runway.averageDailyBurn(credits: spent, resetDate: resetDate, now: .now, days: days)
     return kpiCard("Average daily burn") {
-      if let combined {
-        Text(PortkeySpend.formatted(Runway.averageDailyBurn(usage: combined.usage, now: .now, days: runwayDays)))
-          .bigFigureStyle(size: 34)
-        kpiDetail("USD per \(runwayDays.dayWord())")
+      Text(amount(average, unit: unit)).bigFigureStyle()
+      kpiDetail("\(unit == .usd ? "USD" : "credits") per \(days.dayWord())")
+    }
+  }
+
+  private func usedCard(_ usage: QuotaUsage) -> some View {
+    kpiCard("Credits used") {
+      Text(Credits.formatted(usage.creditsUsed)).bigFigureStyle()
+      kpiDetail("Reported by GitHub")
+    }
+  }
+
+  private func projectionCard(_ outlook: DashboardForecast, unit: BudgetUnit, resetDate: Date) -> some View {
+    kpiCard("Projected at reset") {
+      if let balance = outlook.projectedBalance, !usageStore.hasUsageError {
+        Text(amount(abs(balance), unit: unit)).bigFigureStyle()
+          .foregroundStyle(balance < 0 ? Theme.accent(outlook.health) : Color.primary)
+        kpiDetail("\(balance < 0 ? "Shortfall" : "Left") on \(day(resetDate))\(unit == .credits ? " · credits" : "")")
       } else {
-        Text(Credits.formatted(Runway.averageDailyBurn(usage: usage, now: .now, days: runwayDays)))
-          .bigFigureStyle(size: 34)
-        kpiDetail("credits per \(runwayDays.dayWord())")
+        Text("N/A").bigFigureStyle()
+        kpiDetail(usageStore.hasUsageError ? "Awaiting refresh" : outlook.status)
       }
     }
   }
 
-  // General shows cost per PR in USD, the Copilot tab shows credits per PR authored.
+  // Overview shows cost per PR in USD, the Copilot tab shows credits per PR authored.
   private func outcomesCard(usage: QuotaUsage, showsUSD: Bool) -> some View {
-    let title = showsUSD ? "Cost per PR" : "Credits per PR authored"
+    let title = showsUSD ? "Cost per authored PR" : "Credits per authored PR"
     return kpiCard(title) {
       if usageStore.organization == nil {
-        Text("--").bigFigureStyle(size: 34)
+        Text("--").bigFigureStyle()
         Text("Set a GitHub organization in Settings to see \(showsUSD ? "cost per PR" : "credits per PR authored").")
           .font(.system(size: 12))
           .lineLimit(3)
@@ -303,7 +348,7 @@ struct DashboardView: View {
               outcomes.usdPerPRAuthored(copilotCreditsUsed: usage.creditsUsed, combined: combined).map { PortkeySpend.formatted($0) }
                 ?? "No PRs yet"
             )
-            .bigFigureStyle(size: 34)
+            .bigFigureStyle()
             kpiDetail("\(GitHubOutcomes.countText(outcomes.prsMerged)) merged · \(GitHubOutcomes.countText(outcomes.prsOpen)) open")
               .lineLimit(1)
               .minimumScaleFactor(0.85)
@@ -312,19 +357,15 @@ struct DashboardView: View {
               )
           } else {
             Text(outcomes.creditsPerPRAuthored(creditsUsed: usage.creditsUsed).map { Credits.formatted($0) } ?? "No PRs yet")
-              .bigFigureStyle(size: 34)
-            kpiDetail(
-              "\(GitHubOutcomes.countText(outcomes.prsMerged)) merged · \(GitHubOutcomes.countText(outcomes.prsOpen)) open"
-                + " · \(GitHubOutcomes.countText(outcomes.prsReviewed)) reviewed · \(GitHubOutcomes.countText(outcomes.commits)) commits"
-            )
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .help(
-              "PRs authored are merged and open PRs you created this cycle. Closed PRs that were not merged, PRs reviewed and commits are not counted."
-            )
+              .bigFigureStyle()
+            kpiDetail("\(GitHubOutcomes.countText(outcomes.prsMerged)) merged · \(GitHubOutcomes.countText(outcomes.prsOpen)) open")
+            kpiDetail("\(GitHubOutcomes.countText(outcomes.prsReviewed)) reviewed · \(GitHubOutcomes.countText(outcomes.commits)) commits")
+              .lineLimit(2)
+              .minimumScaleFactor(0.75)
+              .help("Only merged and open PRs you created this cycle count toward credits per PR.")
           }
         } else {
-          Text("--").bigFigureStyle(size: 34)
+          Text("--").bigFigureStyle()
           if usageStore.outcomesError == nil {
             kpiDetail("Loading outcomes from GitHub.")
           }
@@ -340,57 +381,65 @@ struct DashboardView: View {
     }
   }
 
-  // With no budget there is no runway, so Spent takes the place of Left.
-  private func portkeyOnlyKPIRow(resetDate: Date, health: RunwayHealth) -> some View {
+  private func portkeySummary(resetDate: Date, absence: CopilotAbsence? = nil) -> some View {
     let spend = usageStore.portkeySpend
-    let runwayDays = usageStore.runwayDays
-    return HStack(alignment: .top, spacing: Theme.Spacing.regular) {
-      if let budgetUsage = usageStore.gaugeUsage {
-        runwayCard(usage: budgetUsage, health: health)
-        kpiCard("Left") {
-          Text(PortkeySpend.formatted(max(budgetUsage.creditsRemaining, 0))).bigFigureStyle(size: 34)
-          shareBar(fraction: MenuBarTitle.gaugeFraction(usage: budgetUsage, mode: .left), color: Theme.accent(health))
-          kpiDetail(
-            "of \(PortkeySpend.formatted(budgetUsage.entitlement)), \(Runway.wholeGaugePercent(usage: budgetUsage, mode: .left))%"
-          )
-        }
+    let budget = portkeyUsage(resetDate: resetDate)
+    let outlook = budget.map { forecast($0, name: "Portkey", unit: .usd) }
+    return Group {
+      if let absence {
+        insightBanner(
+          RunwayInsight.portkeyOnlyBanner(
+            usage: budget, spentUSD: spend.totalUSD, absence: absence, now: .now, days: usageStore.runwayDays
+          ), health: outlook?.health ?? .unavailable
+        )
+      } else if let outlook {
+        insightBanner((outlook.headline, outlook.detail), health: outlook.health)
       } else {
-        kpiCard("Runway") {
-          Text("--").bigFigureStyle(size: 34)
-          Button("Set a monthly budget to see runway") {
-            usageStore.settingsTab = .sources
-            SettingsWindowController.show(usageStore: usageStore)
+        insightBanner(("Portkey has no monthly budget.", "Set a budget to see your runway."), health: .unavailable)
+      }
+      HStack(alignment: .top, spacing: Theme.Spacing.regular) {
+        if let budget, let outlook {
+          remainingCard(budget, unit: .usd, health: outlook.health)
+        } else {
+          kpiCard("Remaining") {
+            Text("No budget").bigFigureStyle(size: 24)
+            Button("Set monthly budget") {
+              usageStore.settingsTab = .sources
+              SettingsWindowController.show(usageStore: usageStore)
+            }.buttonStyle(.link)
           }
-          .buttonStyle(.link)
-          .font(.system(size: 12))
-          .lineLimit(3)
-          .fixedSize(horizontal: false, vertical: true)
         }
-        kpiCard("Spent") {
-          Text(PortkeySpend.formatted(spend.totalUSD)).bigFigureStyle(size: 34)
-          kpiDetail("this month")
+        averageCard(spent: spend.totalUSD, resetDate: resetDate, unit: .usd)
+        if absence != nil, let outlook {
+          projectionCard(outlook, unit: .usd, resetDate: resetDate)
+        } else {
+          kpiCard("Spend this cycle") {
+            Text(PortkeySpend.formatted(spend.totalUSD)).bigFigureStyle()
+            kpiDetail(PortkeyText.requests(spend.requestCount))
+          }
         }
-      }
-      kpiCard("Average daily burn") {
-        Text(PortkeySpend.formatted(Runway.averageDailyBurn(credits: spend.totalUSD, resetDate: resetDate, now: .now, days: runwayDays)))
-          .bigFigureStyle(size: 34)
-        kpiDetail("USD per \(runwayDays.dayWord())")
-      }
-      kpiCard("Requests") {
-        Text("\(spend.requestCount)").bigFigureStyle(size: 34)
-        if let averageUSDPerRequest = spend.averageUSDPerRequest {
-          kpiDetail("\(PortkeySpend.formatted(averageUSDPerRequest)) each")
+        kpiCard("Cost per \(1_000.formatted()) requests") {
+          Text(spend.usdPerThousandRequests.map { PortkeySpend.formatted($0) } ?? "N/A").bigFigureStyle()
+          kpiDetail("\((spend.requestCount - spend.unpricedCount).formatted()) of \(spend.requestCount.formatted()) priced")
         }
       }
+      .fixedSize(horizontal: false, vertical: true)
+      VStack(alignment: .leading, spacing: 4) {
+        if absence != nil, budget != nil {
+          Text("\(PortkeySpend.formatted(spend.totalUSD)) spent across \(PortkeyText.requests(spend.requestCount)).")
+        }
+        Text(PortkeyText.costSourceNote)
+        if let note = spend.unpricedNote { Text(note).foregroundStyle(Theme.accent(.short)) }
+      }
+      .font(.system(size: 12.5))
+      .foregroundStyle(.secondary)
+      burnChart(resetDate: resetDate, budget: budget, unit: .usd, portkeyOnly: true)
     }
-    .fixedSize(horizontal: false, vertical: true)
   }
 
   // MARK: By provider
 
-  // Each bar measures its own budget. Copilot takes the full accent and Portkey the 0.6 tone, as in the gauges.
-  private func providerCard(usage: QuotaUsage) -> some View {
-    let accent = Theme.accent(gaugeHealth)
+  private func providerCard(usage: QuotaUsage, copilot: DashboardForecast, portkey: DashboardForecast?) -> some View {
     let rows = ProviderRows.rows(
       copilotUsage: usage, portkeySpend: usageStore.portkeySpend, portkeyBudgetUSD: usageStore.portkeyBudgetUSD,
       mode: usageStore.gaugeMode, days: usageStore.runwayDays, now: .now)
@@ -398,15 +447,19 @@ struct DashboardView: View {
       Text("By provider")
         .font(Self.cardTitleFont)
       ForEach(rows, id: \.tab) { row in
+        let outlook = row.tab == .portkey ? portkey : copilot
+        let stale = row.tab == .copilot && usageStore.hasUsageError
+        let status = stale ? "Last refresh" : outlook?.status ?? "No budget"
+        let color = Theme.accent(stale ? .unavailable : outlook?.health ?? .healthy)
         Button {
           selection.tab = row.tab
           selection.chosenTab = row.tab
           DashboardDefaults.save(row.tab.rawValue, forKey: DashboardDefaults.tabKey)
         } label: {
-          providerRowView(row, color: row.tab == .portkey ? accent.opacity(RunwayGlyph.portkeyOpacity) : accent)
+          providerRowView(row, status: status, color: color)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(row.accessibilityLabel)
+        .accessibilityLabel(row.accessibilityLabel + ", " + status)
         .accessibilityHint("Opens the \(row.tab.title) tab")
       }
     }
@@ -414,14 +467,15 @@ struct DashboardView: View {
     .cardStyle(padding: Theme.Spacing.panel)
   }
 
-  private func providerRowView(_ row: ProviderRow, color: Color) -> some View {
+  private func providerRowView(_ row: ProviderRow, status: String, color: Color) -> some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.small) {
       HStack(alignment: .firstTextBaseline) {
         Text(row.tab.title)
           .font(.system(size: 12, weight: .medium))
         Spacer()
-        kpiDetail(row.amountText)
-        kpiDetail(row.burnText)
+        kpiDetail(status).foregroundStyle(color).padding(.trailing, 8)
+        kpiDetail(row.amountText).frame(minWidth: 160, alignment: .trailing)
+        kpiDetail(row.burnText).frame(minWidth: 100, alignment: .trailing)
           .foregroundStyle(.secondary)
         Image(systemName: "chevron.right")
           .font(.system(size: 10, weight: .semibold))
@@ -450,7 +504,7 @@ struct DashboardView: View {
     )
   }
 
-  // General: Copilot and Portkey in USD. In Portkey only mode categoryCredits is empty, so the card shows Portkey alone.
+  // Overview: Copilot and Portkey in USD. In Portkey only mode categoryCredits is empty, so the card shows Portkey alone.
   private var combinedTaskCard: some View {
     shareCard(
       title: "By task",
@@ -460,24 +514,12 @@ struct DashboardView: View {
     )
   }
 
-  // General: Copilot and Portkey in USD, priced spend only.
-  private var combinedModelAndAgentCards: some View {
-    HStack(alignment: .top, spacing: Theme.Spacing.regular) {
-      combinedModelCard
-      combinedAgentCard
-    }
-    .fixedSize(horizontal: false, vertical: true)
-  }
-
   // The notes also show with no priced spend, because they explain the empty text.
   private var combinedModelCard: some View {
     let breakdown = CombinedBreakdown.models(copilot: usageStore.modelCredits, portkey: usageStore.portkeySpend)
     var footnotes: [String] = []
     if usageStore.modelCredits.contains(where: \.isMissingPrice) {
       footnotes.append("Copilot: some messages have no price, so the total misses them.")
-    }
-    if let unpricedNote = usageStore.portkeySpend.unpricedNote {
-      footnotes.append("Portkey: " + unpricedNote)
     }
     return shareCard(
       title: "By model", breakdown: breakdown, colors: Theme.modelColors(for: breakdown), footnotes: footnotes, showsFullNameOnHover: true
@@ -523,15 +565,12 @@ struct DashboardView: View {
   private func agentCard(usage: QuotaUsage) -> some View {
     let sourceCredits = usageStore.sourceCredits
     let breakdown = ShareBreakdown.local(entries: sourceCredits.map { ($0.source.displayName, $0.credits) })
-    let creditsPerDay = sourceCredits.map { source in
-      "\(source.source.displayName): \(Credits.formatted(Runway.averageDailyBurn(credits: source.credits, resetDate: usage.resetDate, now: .now, days: usageStore.runwayDays))) credits/\(usageStore.runwayDays.dayWord())."
+    let rates = sourceCredits.map { source in
+      let average = Runway.averageDailyBurn(credits: source.credits, resetDate: usage.resetDate, now: .now, days: usageStore.runwayDays)
+      return "\(source.source.displayName) \(Credits.formatted(average))"
     }
-    return shareCard(
-      title: "By agent",
-      breakdown: breakdown,
-      colors: Dictionary(uniqueKeysWithValues: sourceCredits.map { (.entry($0.source.displayName), Theme.agentColor($0.source)) }),
-      footnotes: creditsPerDay.isEmpty ? [] : [creditsPerDay.joined(separator: " ")]
-    )
+    let note = "Credits per \(usageStore.runwayDays.dayWord())  ·  " + rates.joined(separator: "  ·  ")
+    return agentStrip(breakdown: breakdown, sources: sourceCredits.map(\.source), note: note)
   }
 
   private var projectCard: some View {
@@ -544,104 +583,85 @@ struct DashboardView: View {
       insight: ProjectName.insight(breakdown),
       footnotes: breakdown.isEmpty
         ? []
-        : ["\(projectCount == 1 ? "1 project" : "\(projectCount) projects"). Named from the repo root, so worktree sessions count with their repo."]
+        : ["\(projectCount == 1 ? "1 project" : "\(projectCount) projects") · Worktrees count with their repo."],
+      showsFullNameOnHover: true
     )
   }
 
-  // MARK: Portkey
-
-  @ViewBuilder
-  private func portkeySection(resetDate: Date) -> some View {
-    let spend = usageStore.portkeySpend
-    if PortkeyBudget.showsBlock(requestCount: spend.requestCount, budgetUSD: usageStore.portkeyBudgetUSD) {
-      PortkeyDashboardSection(
-        spend: spend,
-        budgetStatus: PortkeyBudget.status(
-          spentUSD: spend.totalUSD, budgetUSD: usageStore.portkeyBudgetUSD, resetDate: resetDate, now: .now, days: usageStore.runwayDays
-        ),
-        dateRange: "\(day(Runway.cycleStart(resetDate: resetDate))) to \(day(.now))",
-        isPortkeyOnly: usageStore.isPortkeyOnly,
-        runwayCard: portkeyRunwayCard(resetDate: resetDate),
-        dailySpendChart: portkeyDailySpendChart(resetDate: resetDate),
-        breakdownCards: portkeyBreakdownCards
-      )
-    }
-  }
-
-  // Portkey records only, in USD.
-  private var portkeyBreakdownCards: some View {
-    HStack(alignment: .top, spacing: Theme.Spacing.regular) {
-      shareCard(
-        title: "By task",
-        breakdown: CombinedTaskSpend.breakdown(copilot: [], portkeyRecords: usageStore.portkeySpend.records),
-        colors: taskColors,
-        marksSmallShares: true
-      )
-      portkeyProjectCard
-    }
-    .fixedSize(horizontal: false, vertical: true)
-  }
-
-  // No insight line, because ProjectName.insight speaks of local credits.
-  private var portkeyProjectCard: some View {
-    let projects = ProjectName.breakdown(usageStore.portkeyByProject)
-    let breakdown = ShareBreakdown(shareTotal: projects.shareTotal, items: projects.items, unit: ShareBreakdown.localUSDUnit, isUSD: true)
-    let projectCount = usageStore.portkeyByProject.count
+  private func projectsCard(_ projects: [ProjectCredits]) -> some View {
+    let rows = ProjectName.breakdown(projects)
+    let breakdown = ShareBreakdown(shareTotal: rows.shareTotal, items: rows.items, unit: ShareBreakdown.localUSDUnit, isUSD: true)
     return shareCard(
-      title: "By project",
-      breakdown: breakdown,
-      colors: Theme.projectColors(for: breakdown),
-      footnotes: breakdown.isEmpty
-        ? []
-        : ["\(projectCount == 1 ? "1 project" : "\(projectCount) projects"). Named from the repo root, so worktree sessions count with their repo."]
+      title: "By project", breakdown: breakdown, colors: Theme.projectColors(for: breakdown),
+      footnotes: projects.isEmpty ? [] : ["\(projects.count) \(projects.count == 1 ? "project" : "projects") · Worktrees count with their repo."],
+      showsFullNameOnHover: true
     )
   }
 
-  // The Portkey budget alone, never the combined or Copilot usage, so a Copilot error does not change its tone.
-  @ViewBuilder
-  private func portkeyRunwayCard(resetDate: Date) -> some View {
-    if let budgetUsage = PortkeyBudget.usage(
-      spentUSD: usageStore.portkeySpend.totalUSD, budgetUSD: usageStore.portkeyBudgetUSD, resetDate: resetDate
-    ) {
-      runwayCard(
-        usage: budgetUsage, health: RunwayHealth(usage: budgetUsage, now: .now, days: usageStore.runwayDays), figureSize: 26,
-        lastsTheCycle: PortkeyBudget.lastsTheCycle(
-          usage: budgetUsage, requestCount: usageStore.portkeySpend.requestCount, now: .now, days: usageStore.runwayDays
-        )
-      )
-    } else {
-      kpiCard("Runway") {
-        Text("--").bigFigureStyle(size: 26)
-        kpiDetail("No budget set")
+  private func agentStrip(breakdown: ShareBreakdown, sources: [SessionSource], note: String? = nil) -> some View {
+    let colors = Dictionary(uniqueKeysWithValues: sources.map { (ShareItem.ID.entry($0.displayName), Theme.agentColor($0)) })
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Text("By agent").font(Self.cardTitleFont)
+        Spacer()
+        Text("\(breakdown.formattedAmount(breakdown.shareTotal)) \(breakdown.unit)").foregroundStyle(.secondary)
+      }
+      if breakdown.isEmpty {
+        Text("No priced sessions in this cycle.").foregroundStyle(.secondary)
+      } else {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 20), count: min(3, breakdown.items.count))
+        LazyVGrid(columns: columns, spacing: 12) {
+          ForEach(breakdown.items) { item in
+            VStack(spacing: 6) {
+              HStack {
+                Text(item.name)
+                Spacer()
+                Text(breakdown.formattedAmount(item.credits))
+                Text(Credits.shareLabel(percent: item.share, of: item.credits)).foregroundStyle(.secondary)
+              }
+              shareBar(fraction: item.credits / breakdown.shareTotal, color: colors[item.id] ?? .secondary)
+            }
+            .accessibilityElement(children: .combine)
+          }
+        }
+      }
+      if let note, !breakdown.isEmpty { Text(note).foregroundStyle(.secondary) }
+    }
+    .font(.system(size: 12.5))
+    .monospacedDigit()
+    .cardStyle(padding: Theme.Spacing.panel)
+  }
+
+  private var portkeySessions: some View {
+    let sessions = usageStore.sessionCredits.portkeySessions
+    let total = usageStore.portkeySpend.totalUSD
+    let colors = Theme.projectColors(for: ProjectName.breakdown(usageStore.portkeyByProject))
+    return VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+      HStack {
+        Text("Top sessions").font(Self.cardTitleFont)
+        Spacer()
+        if !sessions.isEmpty {
+          let share = Credits.sharePercent(sessions.reduce(0) { $0 + $1.usd }, of: total)
+          Text("\(share)%").bigFigureStyle(size: 24)
+          Text("of spend in \(sessions.count) \(sessions.count == 1 ? "session" : "sessions")").foregroundStyle(.secondary)
+        }
+      }
+      if let top = sessions.first {
+        ForEach(Array(sessions.enumerated()), id: \.offset) { index, session in
+          sessionRow(
+            rank: index + 1,
+            label: "\(day(session.date)) · \(session.source.displayName) · \(session.model) · \(session.task.displayName)",
+            detail: "\(session.project) · \(PortkeyText.requests(session.requests))",
+            amount: PortkeySpend.formatted(session.usd), share: (session.usd / total).formatted(.percent.precision(.fractionLength(1))),
+            fraction: session.usd / top.usd, color: colors[.entry(session.project)] ?? Theme.otherModelsColor
+          )
+        }
+      } else {
+        Text("No priced requests with session IDs this cycle.").foregroundStyle(.secondary)
       }
     }
-  }
-
-  // Portkey USD per UTC day, the last cycle line and the budget pace line. Copilot days are only the day list.
-  private func portkeyDailySpendChart(resetDate: Date) -> some View {
-    let spend = usageStore.portkeySpend
-    let days = CombinedDailyBurn.days(copilot: usageStore.dailyCredits, portkeyRecords: spend.records)
-      .map { DailyCredits(day: $0.day, credits: $0.portkeyUSD) }
-    let previousTotals = CombinedDailyBurn.days(
-      copilot: usageStore.previousDailyCredits, portkeyRecords: usageStore.previousPortkeySpend.records
-    )
-    .map { DailyCredits(day: $0.day, credits: $0.portkeyUSD) }
-    let budgetUsage = PortkeyBudget.usage(spentUSD: spend.totalUSD, budgetUSD: usageStore.portkeyBudgetUSD, resetDate: resetDate)
-    return DailyBurnChart(
-      days: days.map { DailyBurnChart.ChartDay(day: $0.day, copilot: 0, portkey: $0.credits) },
-      previousTotals: previousTotals,
-      comparisonSentence: nil,
-      cycleDayCount: Runway.cycleDayCount(resetDate: resetDate),
-      averageDailyBurn: nil,
-      unit: .usd,
-      title: "Daily spend",
-      budgetPace: PortkeyBudget.dailyPaceUSD(
-        spentUSD: spend.totalUSD, budgetUSD: usageStore.portkeyBudgetUSD, resetDate: resetDate, now: .now
-      ),
-      runwayDays: usageStore.runwayDays,
-      health: budgetUsage.map { RunwayHealth(usage: $0, now: .now, days: usageStore.runwayDays) } ?? .healthy,
-      isPortkeyOnly: true
-    )
+    .font(.system(size: 12.5))
+    .cardStyle(padding: Theme.Spacing.panel)
   }
 
   // MARK: Top sessions
@@ -661,7 +681,7 @@ struct DashboardView: View {
           Text("\(SessionSpend.topShare(sessions, of: localTotal))%")
             .bigFigureStyle(size: 26)
           Text("of credits in \(topSessions.count == 1 ? "1 session" : "\(topSessions.count) sessions")")
-            .captionStyle()
+            .font(.system(size: 12)).foregroundStyle(.secondary)
         }
       }
       .lineLimit(1)
@@ -674,17 +694,20 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.section) {
           ForEach(Array(topSessions.enumerated()), id: \.offset) { index, session in
             sessionRow(
-              rank: index + 1, session: session, localTotal: localTotal, topCredits: topSessions[0].credits,
+              rank: index + 1, label: session.label(),
+              detail: "\(session.project) · \(session.turnCount) \(session.turnCount == 1 ? "turn" : "turns")",
+              amount: Credits.formatted(session.credits) + " credits", share: session.sharePercentText(of: localTotal),
+              fraction: topSessions[0].credits > 0 ? session.credits / topSessions[0].credits : 0,
               color: projectColors[.entry(session.project)] ?? Theme.otherModelsColor
             )
           }
         }
         Text("Labels use date, agent, top model and biggest task. No prompt text or titles. This cycle only.")
-          .captionStyle()
+          .font(.system(size: 12)).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       } else {
         Text("No local sessions in this cycle.")
-          .captionStyle()
+          .font(.system(size: 12)).foregroundStyle(.secondary)
       }
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -692,10 +715,9 @@ struct DashboardView: View {
   }
 
   // The bar is scaled to the top session, so the first row is always full width.
-  private func sessionRow(rank: Int, session: SessionSpend, localTotal: Double, topCredits: Double, color: Color) -> some View {
-    let label = session.label()
-    let turns = session.turnCount == 1 ? "1 turn" : "\(session.turnCount) turns"
-    let share = session.sharePercentText(of: localTotal)
+  private func sessionRow(
+    rank: Int, label: String, detail: String, amount: String, share: String, fraction: Double, color: Color
+  ) -> some View {
     return VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
       HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.regular) {
         Text("\(rank)")
@@ -703,11 +725,11 @@ struct DashboardView: View {
           .frame(width: 14, alignment: .trailing)
         VStack(alignment: .leading, spacing: 2) {
           Text(label)
-          Text("\(session.project) · \(turns)")
-            .captionStyle()
+          Text(detail)
+            .font(.system(size: 12)).foregroundStyle(.secondary)
         }
         Spacer()
-        Text(Credits.formatted(session.credits))
+        Text(amount)
         Text(share)
           .foregroundStyle(.secondary)
           .frame(minWidth: 48, alignment: .trailing)
@@ -715,12 +737,12 @@ struct DashboardView: View {
       .font(.system(size: 12.5))
       .monospacedDigit()
       .lineLimit(1)
-      shareBar(fraction: topCredits > 0 ? session.credits / topCredits : 0, color: color)
+      shareBar(fraction: fraction, color: color)
         .padding(.leading, 14 + Theme.Spacing.regular)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("\(rank). \(label), \(session.project), \(turns)")
-    .accessibilityValue("\(Credits.formatted(session.credits)) credits, \(share) of local credits")
+    .accessibilityLabel("\(rank). \(label), \(detail)")
+    .accessibilityValue("\(amount), \(share) of local usage")
   }
 
   // Items without a color in colors are the folded "Other models" item. A task split draws one bar per model instead.
@@ -743,7 +765,7 @@ struct DashboardView: View {
         Text(breakdown.formattedAmount(breakdown.shareTotal))
           .bigFigureStyle(size: 26)
         Text(breakdown.unit)
-          .captionStyle()
+          .font(.system(size: 12)).foregroundStyle(.secondary)
       }
       .lineLimit(1)
       .minimumScaleFactor(0.6)
@@ -764,12 +786,12 @@ struct DashboardView: View {
         )
       } else {
         Text(breakdown.isUSD ? "No priced spend in this cycle." : "No local sessions in this cycle.")
-          .captionStyle()
+          .font(.system(size: 12)).foregroundStyle(.secondary)
       }
       Spacer(minLength: 0)
       ForEach(footnotes, id: \.self) { footnote in
         Text(footnote)
-          .captionStyle()
+          .font(.system(size: 12)).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -808,349 +830,32 @@ struct DashboardView: View {
       }
   }
 
-  // The USD form for Portkey only and for a combined budget, else the credits form. allowsUSD false forces credits.
-  private func dailyBurnChart(resetDate: Date, health: RunwayHealth, allowsUSD: Bool = true) -> some View {
-    let cycleDayCount = Runway.cycleDayCount(resetDate: resetDate)
-    let usdAverageDailyBurn: Double? =
-      if !allowsUSD {
-        nil
-      } else if usageStore.isPortkeyOnly {
-        usageStore.gaugeUsage.map { Runway.averageDailyBurn(usage: $0, now: .now, days: usageStore.runwayDays) }
-          ?? Runway.averageDailyBurn(
-            credits: usageStore.portkeySpend.totalUSD, resetDate: resetDate, now: .now, days: usageStore.runwayDays)
-      } else {
-        usageStore.combinedBudget.map { Runway.averageDailyBurn(usage: $0.usage, now: .now, days: usageStore.runwayDays) }
-      }
-    if let usdAverageDailyBurn {
-      let days = CombinedDailyBurn.days(copilot: usageStore.dailyCredits, portkeyRecords: usageStore.portkeySpend.records)
-      let previousDays = CombinedDailyBurn.days(
-        copilot: usageStore.previousDailyCredits, portkeyRecords: usageStore.previousPortkeySpend.records
-      )
-      let previousTotals = previousDays.map { DailyCredits(day: $0.day, credits: $0.totalUSD) }
-      let comparison = CycleComparison.compare(
-        current: days.map { DailyCredits(day: $0.day, credits: $0.totalUSD) }, previous: previousTotals
-      )
-      return DailyBurnChart(
-        days: days.map { DailyBurnChart.ChartDay(day: $0.day, copilot: $0.copilotUSD, portkey: $0.portkeyUSD) },
-        previousTotals: previousTotals,
-        comparisonSentence: comparison?.sentence(unit: .usd),
-        cycleDayCount: cycleDayCount,
-        averageDailyBurn: usdAverageDailyBurn,
-        unit: .usd,
-        runwayDays: usageStore.runwayDays,
-        health: health,
-        isPortkeyOnly: usageStore.isPortkeyOnly
-      )
+  private func burnChart(resetDate: Date, budget: QuotaUsage?, unit: BudgetUnit, portkeyOnly: Bool = false) -> some View {
+    let current: [BurnSeries.Day]
+    let previous: [DailyCredits]
+    if unit == .usd {
+      current = CombinedDailyBurn.days(copilot: usageStore.dailyCredits, portkeyRecords: usageStore.portkeySpend.records)
+        .map { BurnSeries.Day(day: $0.day, copilot: portkeyOnly ? 0 : $0.copilotUSD, portkey: $0.portkeyUSD) }
+      previous = CombinedDailyBurn.days(copilot: usageStore.previousDailyCredits, portkeyRecords: usageStore.previousPortkeySpend.records)
+        .map { DailyCredits(day: $0.day, credits: portkeyOnly ? $0.portkeyUSD : $0.totalUSD) }
+    } else {
+      current = usageStore.dailyCredits.map { BurnSeries.Day(day: $0.day, copilot: $0.credits, portkey: 0) }
+      previous = usageStore.previousDailyCredits
     }
-    return DailyBurnChart(
-      days: usageStore.dailyCredits.map { DailyBurnChart.ChartDay(day: $0.day, copilot: $0.credits, portkey: 0) },
-      previousTotals: usageStore.previousDailyCredits,
-      comparisonSentence: usageStore.cycleComparisonSentence,
-      cycleDayCount: cycleDayCount,
-      averageDailyBurn: usageStore.usage.map { Runway.averageDailyBurn(usage: $0, now: .now, days: usageStore.runwayDays) } ?? 0,
-      unit: .credits,
-      runwayDays: usageStore.runwayDays,
-      health: health
+    let days = usageStore.runwayDays
+    let series = BurnSeries(
+      daily: current, previous: previous, resetDate: resetDate,
+      budget: budget?.isUnlimited == true ? nil : budget?.entitlement, days: days
+    )
+    let spent = budget?.creditsUsed ?? usageStore.portkeySpend.totalUSD
+    return BurnChart(
+      series: series, unit: unit,
+      average: Runway.averageDailyBurn(credits: spent, resetDate: resetDate, now: .now, days: days),
+      dayWord: days.dayWord(), portkeyOnly: portkeyOnly, cumulative: $cumulative, compare: $compare
     )
   }
 
   private func day(_ date: Date) -> String {
     date.formatted(Self.dayLabelStyle)
-  }
-}
-
-// Its own view, so a hover change re-renders only the chart and not the whole dashboard.
-// The x axis is the day of the cycle, so this cycle's bars and the last cycle's line share the same days.
-private struct DailyBurnChart: View {
-  // Darker than the bars in light mode and lighter in dark mode. The short dash tells it from the GitHub average.
-  static let previousLineColor = Color.primary.opacity(0.85)
-  static let previousLineStyle = StrokeStyle(lineWidth: 1.5, dash: [2, 3])
-  static let barHalfWidth = 0.35
-
-  // Values are in credits for the credits form, or USD for the combined form. portkey is 0 in credits.
-  struct ChartDay {
-    let day: Date
-    let copilot: Double
-    let portkey: Double
-    var total: Double { copilot + portkey }
-  }
-
-  static let portkeyBarColor = DashboardView.barColor.opacity(0.45)
-
-  let days: [ChartDay]
-  // One total per day of the last cycle, in the same unit as days.
-  let previousTotals: [DailyCredits]
-  let comparisonSentence: String?
-  let cycleDayCount: Int
-  // nil hides the average line.
-  let averageDailyBurn: Double?
-  let unit: BudgetUnit
-  var title = "Daily burn"
-  // The budget left per day to the reset, in USD. nil hides the pace line.
-  var budgetPace: Double?
-
-  // Half a credit in either unit, so the invisible hover mark never stretches the y axis past the data.
-  private var hoverMarkPadding: Double {
-    unit == .usd ? 0.005 : 0.5
-  }
-  let runwayDays: RunwayDays
-  let health: RunwayHealth
-  // Portkey only has no Copilot series, so the Portkey bars take the full bar color and no text names Copilot.
-  var isPortkeyOnly = false
-  @State private var selectedDayPosition: Double?
-
-  private var portkeyColor: Color {
-    isPortkeyOnly ? DashboardView.barColor : Self.portkeyBarColor
-  }
-
-  static func dayLabel(_ index: Int) -> String {
-    "Day \(index + 1)"
-  }
-
-  // Bars and lines sit on a numeric day scale, so the axis labels get the width of their tick spacing and not of one day.
-  static func dayPosition(_ index: Int) -> Double {
-    Double(index + 1)
-  }
-
-  private static func labelAnchor(position: Double?, dayCount: Int) -> UnitPoint {
-    switch position {
-    case 1: .topLeading
-    case Double(dayCount): .topTrailing
-    default: .top
-    }
-  }
-
-  // Every fifth day from Day 1 and the last day, with no tick within 2 days of the last day so its label stays readable.
-  static func axisDays(dayCount: Int) -> [Double] {
-    let fifthDays = stride(from: 1, to: dayCount - 2, by: 5).map(Double.init)
-    return fifthDays + [Double(dayCount)]
-  }
-
-  var body: some View {
-    let copilotTotal = days.reduce(0) { $0 + $1.copilot }
-    let portkeyTotal = days.reduce(0) { $0 + $1.portkey }
-    let previousTotal = previousTotals.reduce(0) { $0 + $1.credits }
-    let averageName = isPortkeyOnly ? "Portkey average" : unit == .usd ? "Combined average" : "GitHub average"
-    let showsPreviousCycle = previousTotal > 0
-    let averageColor = Theme.accent(health)
-    let dayCount = max(cycleDayCount, days.count, showsPreviousCycle ? previousTotals.count : 0)
-    let selectedIndex = selectedDayPosition.map { min(max(Int($0.rounded()), 1), dayCount) - 1 }
-    VStack(alignment: .leading, spacing: 12) {
-      VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.regular) {
-          Text(title)
-            .font(DashboardView.cardTitleFont)
-          Text("Days are UTC.")
-            .captionStyle()
-          Spacer()
-          HStack(spacing: Theme.Spacing.panel) {
-            if !isPortkeyOnly {
-              HStack(spacing: Theme.Spacing.small) {
-                RoundedRectangle(cornerRadius: 2)
-                  .fill(DashboardView.barColor)
-                  .frame(width: 10, height: 10)
-                Text(unit == .usd ? "Copilot, \(amount(copilotTotal)) local" : "This cycle, \(amount(copilotTotal)) local credits")
-              }
-            }
-            if unit == .usd {
-              HStack(spacing: Theme.Spacing.small) {
-                RoundedRectangle(cornerRadius: 2)
-                  .fill(portkeyColor)
-                  .frame(width: 10, height: 10)
-                Text("Portkey, \(amount(portkeyTotal))")
-              }
-            }
-            if showsPreviousCycle {
-              HStack(spacing: Theme.Spacing.small) {
-                legendLine(color: Self.previousLineColor, style: Self.previousLineStyle)
-                Text(unit == .usd ? "Last cycle, \(amount(previousTotal))" : "Last cycle, \(amount(previousTotal)) local credits")
-              }
-            }
-            if let averageDailyBurn {
-              HStack(spacing: Theme.Spacing.small) {
-                legendLine(color: averageColor, style: StrokeStyle(lineWidth: 2, dash: [3, 2]))
-                Text("\(averageName), \(amount(averageDailyBurn))/\(runwayDays.dayWord())")
-              }
-            }
-            if let budgetPace {
-              HStack(spacing: Theme.Spacing.small) {
-                legendLine(color: averageColor, style: StrokeStyle(lineWidth: 2, dash: [3, 2]))
-                Text("Budget pace, \(amount(budgetPace))/day")
-              }
-            }
-          }
-          .captionStyle()
-          .monospacedDigit()
-        }
-        if let comparisonSentence {
-          Text(comparisonSentence)
-            .captionStyle()
-            .textSelection(.enabled)
-        }
-      }
-      Chart {
-        ForEach(Array(days.enumerated()), id: \.offset) { index, chartDay in
-          let dayName = chartDay.day.formatted(DashboardView.dayLabelStyle)
-          if !isPortkeyOnly {
-            RectangleMark(
-              xStart: .value("Day start", Self.dayPosition(index) - Self.barHalfWidth),
-              xEnd: .value("Day end", Self.dayPosition(index) + Self.barHalfWidth),
-              yStart: .value("Baseline", 0.0),
-              yEnd: .value(unit == .usd ? "Copilot USD" : "Credits", chartDay.copilot)
-            )
-            .foregroundStyle(DashboardView.barColor)
-            .cornerRadius(4)
-            .accessibilityLabel(unit == .usd ? "This cycle, \(dayName), Copilot" : "This cycle, \(dayName)")
-            .accessibilityValue(unit == .usd ? amount(chartDay.copilot) : "\(amount(chartDay.copilot)) local credits")
-          }
-          if chartDay.portkey > 0 {
-            RectangleMark(
-              xStart: .value("Day start", Self.dayPosition(index) - Self.barHalfWidth),
-              xEnd: .value("Day end", Self.dayPosition(index) + Self.barHalfWidth),
-              yStart: .value("Copilot USD", chartDay.copilot),
-              yEnd: .value("Total USD", chartDay.total)
-            )
-            .foregroundStyle(portkeyColor)
-            .cornerRadius(4)
-            .accessibilityLabel("This cycle, \(dayName), Portkey")
-            .accessibilityValue(amount(chartDay.portkey))
-          }
-        }
-        if showsPreviousCycle {
-          ForEach(Array(previousTotals.enumerated()), id: \.offset) { index, dayCredits in
-            LineMark(
-              x: .value("Day", Self.dayPosition(index)),
-              y: .value("Last cycle total", dayCredits.credits)
-            )
-            .foregroundStyle(Self.previousLineColor)
-            .lineStyle(Self.previousLineStyle)
-            .accessibilityHidden(true)
-            // The line is exposed as undated segments, so an invisible mark carries each day's label.
-            // A rectangle, like the bars, because Charts folds point marks of one series into those segments too.
-            RectangleMark(
-              xStart: .value("Day start", Self.dayPosition(index) - 0.05),
-              xEnd: .value("Day end", Self.dayPosition(index) + 0.05),
-              yStart: .value("Last cycle start", max(dayCredits.credits - hoverMarkPadding, 0)),
-              yEnd: .value("Last cycle credits", dayCredits.credits + hoverMarkPadding)
-            )
-            .opacity(0)
-            .accessibilityLabel("Last cycle, \(dayCredits.day.formatted(DashboardView.dayLabelStyle))")
-            .accessibilityValue(unit == .usd ? amount(dayCredits.credits) : "\(amount(dayCredits.credits)) local credits")
-          }
-        }
-        if let averageDailyBurn {
-          RuleMark(y: .value(averageName, averageDailyBurn))
-            .foregroundStyle(averageColor)
-            .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
-            .accessibilityLabel(averageName)
-            .accessibilityValue(unit == .usd ? "\(amount(averageDailyBurn)) per \(runwayDays.dayWord())" : "\(amount(averageDailyBurn)) credits per \(runwayDays.dayWord())")
-        }
-        if let budgetPace {
-          RuleMark(y: .value("Budget pace", budgetPace))
-            .foregroundStyle(averageColor)
-            .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
-            .accessibilityLabel("Budget pace")
-            .accessibilityValue("\(amount(budgetPace)) per day")
-        }
-        if let selectedIndex {
-          RuleMark(x: .value("Day", Self.dayPosition(selectedIndex)))
-            .foregroundStyle(.secondary.opacity(0.4))
-            .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .plot))) {
-              hoverText(index: selectedIndex, showsPreviousCycle: showsPreviousCycle)
-            }
-        }
-      }
-      .chartXScale(domain: 0.5...(Double(dayCount) + 0.5))
-      .chartXSelection(value: $selectedDayPosition)
-      .chartXAxis {
-        AxisMarks(values: Self.axisDays(dayCount: dayCount)) { value in
-          let position = value.as(Double.self)
-          AxisGridLine()
-          AxisTick()
-          // The first and last labels start and end at their tick, because a centered label runs past the plot edge.
-          AxisValueLabel(anchor: Self.labelAnchor(position: position, dayCount: dayCount)) {
-            if let position {
-              Text(Self.dayLabel(Int(position) - 1))
-            }
-          }
-        }
-      }
-      .chartYAxis {
-        if unit == .usd {
-          AxisMarks { value in
-            AxisGridLine()
-            AxisTick()
-            AxisValueLabel {
-              if let usd = value.as(Double.self) { Text(PortkeySpend.formatted(usd)) }
-            }
-          }
-        } else {
-          AxisMarks()
-        }
-      }
-      .frame(height: 200)
-      .accessibilityLabel(title)
-      .accessibilityValue(accessibilitySummary(copilotTotal: copilotTotal, portkeyTotal: portkeyTotal, previousTotal: previousTotal))
-    }
-    .cardStyle(padding: Theme.Spacing.panel)
-  }
-
-  private func legendLine(color: Color, style: StrokeStyle) -> some View {
-    Path { path in
-      path.move(to: CGPoint(x: 0, y: 1))
-      path.addLine(to: CGPoint(x: 14, y: 1))
-    }
-    .stroke(color, style: style)
-    .frame(width: 14, height: 2)
-  }
-
-  // A day past today has no bar, and a day past the last cycle's length has no last cycle line.
-  private func hoverText(index: Int, showsPreviousCycle: Bool) -> some View {
-    var lines = [Self.dayLabel(index)]
-    if days.indices.contains(index) {
-      lines.append(hoverLine(days[index]))
-    }
-    if showsPreviousCycle, previousTotals.indices.contains(index) {
-      lines.append(hoverLine(previousTotals[index]))
-    }
-    return Text(lines.joined(separator: "\n"))
-      .font(.caption)
-      .monospacedDigit()
-      .padding(6)
-      .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-      .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(Color.primary.opacity(0.2)))
-  }
-
-  // The USD form splits the bar total, like "Nov 3: $13.25 ($12.00 Copilot, $1.25 Portkey)".
-  private func hoverLine(_ chartDay: ChartDay) -> String {
-    let dayName = chartDay.day.formatted(DashboardView.dayLabelStyle)
-    guard unit == .usd else { return "\(dayName): \(amount(chartDay.total)) credits" }
-    if isPortkeyOnly { return "\(dayName): \(amount(chartDay.portkey))" }
-    return "\(dayName): \(amount(chartDay.total)) (\(amount(chartDay.copilot)) Copilot, \(amount(chartDay.portkey)) Portkey)"
-  }
-
-  private func hoverLine(_ dayTotal: DailyCredits) -> String {
-    let dayName = dayTotal.day.formatted(DashboardView.dayLabelStyle)
-    return "\(dayName): \(amount(dayTotal.credits))" + (unit == .usd ? "" : " credits")
-  }
-
-  private func amount(_ value: Double) -> String {
-    unit == .usd ? PortkeySpend.formatted(value) : Credits.formatted(value)
-  }
-
-  private func accessibilitySummary(copilotTotal: Double, portkeyTotal: Double, previousTotal: Double) -> String {
-    var sentences: [String]
-    if isPortkeyOnly {
-      sentences = ["This cycle, \(amount(portkeyTotal)) Portkey over \(days.count) days."]
-    } else if unit == .usd {
-      sentences = ["This cycle, \(amount(copilotTotal)) Copilot and \(amount(portkeyTotal)) Portkey over \(days.count) days."]
-    } else {
-      sentences = ["This cycle, \(amount(copilotTotal)) local credits over \(days.count) days."]
-    }
-    if previousTotal > 0 {
-      sentences.append(unit == .usd ? "Last cycle, \(amount(previousTotal))." : "Last cycle, \(amount(previousTotal)) local credits.")
-    }
-    if let comparisonSentence { sentences.append(comparisonSentence) }
-    return sentences.joined(separator: " ")
   }
 }

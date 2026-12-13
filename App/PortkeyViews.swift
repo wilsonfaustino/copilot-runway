@@ -9,7 +9,7 @@ enum PortkeyText {
   static let costSourceNote = "Portkey cost comes from the price each agent recorded in its session files. No call goes to Portkey."
 
   static func requests(_ count: Int) -> String {
-    count == 1 ? "1 request" : "\(count) requests"
+    count == 1 ? "1 request" : "\(count.formatted()) requests"
   }
 }
 
@@ -182,98 +182,25 @@ private struct PortkeyModelShareBar: View {
   }
 }
 
-// The Dashboard passes in the Runway card and the Daily spend chart, because their views are private to DashboardView.
-struct PortkeyDashboardSection<RunwayCard: View, DailySpendChart: View, BreakdownCards: View>: View {
+struct PortkeyModelTable: View {
   let spend: PortkeySpend
-  let budgetStatus: PortkeyBudget.Status?
-  let dateRange: String
-  var isPortkeyOnly = false
-  let runwayCard: RunwayCard
-  let dailySpendChart: DailySpendChart
-  // By task and By project, shown only when the cycle has requests.
-  let breakdownCards: BreakdownCards
 
   var body: some View {
-    VStack(alignment: .leading, spacing: Theme.Spacing.regular) {
-      HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.regular) {
-        Text("Portkey")
-          .font(.system(size: 20, weight: .semibold))
-        Text(isPortkeyOnly ? "\(dateRange), USD." : "\(dateRange), USD. Not part of the Copilot runway.")
-          .captionStyle()
-        Spacer()
-      }
-      HStack(alignment: .top, spacing: Theme.Spacing.regular) {
-        runwayCard
-        summaryCard("Spend this cycle", value: { DollarFigure(usd: spend.totalUSD, size: 26) }) {
-          if let budgetStatus {
-            Text(budgetStatus.text)
-              .font(.system(size: 12))
-              .monospacedDigit()
-              .foregroundStyle(Theme.accent(budgetStatus.health))
-          }
-        }
-        summaryCard("Requests", value: { Text("\(spend.requestCount)").bigFigureStyle(size: 26) }) { EmptyView() }
-        summaryCard("Average per request", value: {
-          if let averageUSDPerRequest = spend.averageUSDPerRequest {
-            DollarFigure(usd: averageUSDPerRequest, size: 26)
-          } else {
-            Text("--").bigFigureStyle(size: 26)
-          }
-        }) {
-          EmptyView()
-        }
-      }
-      .fixedSize(horizontal: false, vertical: true)
-      dailySpendChart
-      if spend.byModel.isEmpty {
-        Text("No Portkey requests in this cycle.")
-          .captionStyle()
-      } else {
-        modelSourceTable
-        agentBars
-        breakdownCards
-      }
-      Text("\(PortkeyText.costSourceNote) A message without a cost counts as a request and adds \(PortkeySpend.formatted(0)).")
-        .captionStyle()
-        .fixedSize(horizontal: false, vertical: true)
-      if let unpricedNote = spend.unpricedNote {
-        Text(unpricedNote)
-          .captionStyle()
-      }
-    }
-  }
-
-  private func summaryCard<Value: View, Detail: View>(
-    _ title: String, @ViewBuilder value: () -> Value, @ViewBuilder detail: () -> Detail
-  ) -> some View {
-    VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-      Text(title)
-        .font(.system(size: 12))
-        .foregroundStyle(.secondary)
-      value()
-      detail()
-    }
-    .lineLimit(1)
-    .minimumScaleFactor(0.6)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .cardStyle(padding: Theme.Spacing.panel)
-  }
-
-  private var modelSourceTable: some View {
     let sourceTotals = Dictionary(uniqueKeysWithValues: spend.bySource.map { ($0.source, $0.usd) })
+    let sources = PortkeyText.sources.filter { sourceTotals[$0] != nil }
     return VStack(alignment: .leading, spacing: Theme.Spacing.regular) {
-      Text("By model and agent")
+      Text("By model")
         .font(DashboardView.cardTitleFont)
       Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 8) {
         GridRow {
           Text("Model")
             .gridColumnAlignment(.leading)
-          ForEach(PortkeyText.sources, id: \.self) { source in
+          ForEach(sources, id: \.self) { source in
             Text(source.displayName)
           }
           Text("Total")
         }
-        .captionStyle()
+        .font(.system(size: 12)).foregroundStyle(.secondary)
         Divider()
         ForEach(Array(spend.byModel.enumerated()), id: \.element.model) { rank, modelSpend in
           GridRow {
@@ -284,15 +211,15 @@ struct PortkeyDashboardSection<RunwayCard: View, DailySpendChart: View, Breakdow
               Text(ModelDisplayName.portkeyName(for: modelSpend.model))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ForEach(PortkeyText.sources, id: \.self) { source in
+            ForEach(sources, id: \.self) { source in
               if let cell = spend.cell(model: modelSpend.model, source: source) {
                 VStack(alignment: .trailing, spacing: 2) {
                   Text(PortkeySpend.formatted(cell.usd))
                   Text("\(cell.requestCount) req")
-                    .captionStyle()
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
               } else {
-                Text("none")
+                Text("N/A")
                   .foregroundStyle(.secondary)
               }
             }
@@ -300,55 +227,23 @@ struct PortkeyDashboardSection<RunwayCard: View, DailySpendChart: View, Breakdow
               .fontWeight(.semibold)
           }
         }
-        Divider()
-        GridRow {
-          Text("All models")
-          ForEach(PortkeyText.sources, id: \.self) { source in
-            let usd = sourceTotals[source] ?? 0
-            Text(PortkeySpend.formatted(usd))
-              .foregroundStyle(usd > 0 ? .primary : .secondary)
+        if spend.byModel.count > 1 {
+          Divider()
+          GridRow {
+            Text("All models")
+            ForEach(sources, id: \.self) { source in
+              let usd = sourceTotals[source] ?? 0
+              Text(PortkeySpend.formatted(usd))
+                .foregroundStyle(usd > 0 ? .primary : .secondary)
+            }
+            Text(PortkeySpend.formatted(spend.totalUSD))
           }
-          Text(PortkeySpend.formatted(spend.totalUSD))
+          .fontWeight(.semibold)
         }
-        .fontWeight(.semibold)
       }
       .font(.system(size: 12.5))
       .monospacedDigit()
       .lineLimit(1)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .cardStyle(padding: Theme.Spacing.panel)
-  }
-
-  private var agentBars: some View {
-    let sources = spend.bySource.filter { $0.usd > 0 }
-    let percents = Credits.sharePercents(sources.map(\.usd), of: spend.totalUSD)
-    return VStack(alignment: .leading, spacing: Theme.Spacing.regular) {
-      Text("By agent")
-        .font(DashboardView.cardTitleFont)
-      ForEach(Array(sources.enumerated()), id: \.element.source) { index, sourceSpend in
-        HStack(spacing: Theme.Spacing.regular) {
-          Text(sourceSpend.source.displayName)
-            .frame(width: 80, alignment: .leading)
-          RoundedRectangle(cornerRadius: 5)
-            .fill(Color.primary.opacity(0.08))
-            .frame(height: 10)
-            .overlay(alignment: .leading) {
-              GeometryReader { proxy in
-                RoundedRectangle(cornerRadius: 5)
-                  .fill(Theme.agentColor(sourceSpend.source))
-                  .frame(width: proxy.size.width * sourceSpend.usd / spend.totalUSD)
-              }
-            }
-          Text("\(percents[index])%")
-            .frame(width: 48, alignment: .trailing)
-        }
-        .font(.system(size: 12.5))
-        .monospacedDigit()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(sourceSpend.source.displayName)
-        .accessibilityValue("\(percents[index]) percent of Portkey spend, \(PortkeySpend.formatted(sourceSpend.usd))")
-      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .cardStyle(padding: Theme.Spacing.panel)

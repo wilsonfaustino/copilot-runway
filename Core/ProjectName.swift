@@ -83,6 +83,10 @@ public enum ProjectName {
       namesByFolder[folder] = name
       usdByName[name, default: 0] += costUSD
     }
+    return rankedUSD(usdByName)
+  }
+
+  static func rankedUSD(_ usdByName: [String: Double]) -> [ProjectCredits] {
     return usdByName.filter { $0.value > 0 }.map { ProjectCredits(name: $0.key, credits: $0.value) }.sorted { left, right in
       let leftKey = Credits.usdSortKey(left.credits)
       let rightKey = Credits.usdSortKey(right.credits)

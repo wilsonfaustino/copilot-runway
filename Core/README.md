@@ -314,7 +314,7 @@ with `PriceTable`. Messages from models without a price and without billed credi
   - `unit` names what `shareTotal` counts ("local credits", "GitHub credits", or "local" for USD). `isEmpty` is
     true when there is no bar to draw. `isUSD` is true when the amounts are USD. `formattedAmount(_:)` shows
     whole credits, or USD with cents (`PortkeySpend.formatted`).
-- `CombinedTaskSpend`: the General By task card, in USD. `byCategory(copilot:portkeyRecords:)` adds
+- `CombinedTaskSpend`: the Overview By task card, in USD. `byCategory(copilot:portkeyRecords:)` adds
   `Credits.byCategory` credits at US$0.01 each to the cost of the Portkey records of each category
   (`PortkeyRecord.category`), highest first, then by category. An unpriced Portkey record adds no amount and no
   category row. The card says "No priced spend in this cycle." when it has no amount.
@@ -330,9 +330,14 @@ with `PriceTable`. Messages from models without a price and without billed credi
 
 ## Projects and sessions
 
-The dashboard By project and Top sessions cards. Both come from the same current cycle turns as
+The Copilot By project and Top sessions cards come from the same current cycle turns as
 `Credits.byModel`, so their totals equal the priced model total. Project names and session labels stay in
 the dashboard: they are not in Copy summary (`QuotaSummary`), the Share image or the Share text.
+
+`CombinedBreakdown.projects` converts Copilot credits to dollars, merges project names with Portkey
+spend, then ranks the combined amounts before folding the remainder. `PortkeySession.top` groups
+current requests by agent and session ID, folding OpenCode children into their root. Only sessions
+with positive recorded spend and a known ID are ranked. The share denominator includes all spend.
 
 ### Project name (`ProjectName`)
 
@@ -387,8 +392,15 @@ count, credits, first and last record time, top model and biggest task by credit
 
 ## Last cycle comparison (`CycleComparison`)
 
-The Daily burn chart draws the last cycle as a dashed line next to this cycle's bars, plus one sentence.
-Both use local credits only. They are not in the GitHub numbers, the popover or Copy summary.
+`BurnSeries` keeps the dated local amounts and their running totals for each cycle separately.
+The daily reference is the provider or combined average. The cumulative reference allocates the
+budget in proportion to counted time through the end of each UTC day, including fractional local
+workdays. It is absent without a limit or counted time. The optional dotted comparison line uses
+local records only. Unmatched GitHub usage has no known date or project.
+
+`DashboardForecast` subtracts the current burn times the remaining counted days from the balance.
+A negative result is a shortfall. Overview checks the provider run-out dates independently before
+showing combined headroom. Unlimited plans and expired cycles have no projected balance.
 
 - Parse window: `SessionCredits.load(since: cycleStart)` reads Pi, omp and OpenCode from
   `Runway.cycleStart(resetDate: cycleStart)`, one cycle earlier. On our data this adds about 20 ms
@@ -398,8 +410,8 @@ Both use local credits only. They are not in the GitHub numbers, the popover or 
   `bySource`, `byDay`, `cacheHits`, the notes) reads these turns. The earlier records feed only
   `previousByDay`: `Credits.byDay` from the last cycle start through the day before `cycleStart`.
   OpenCode turns that cross the reset are split in the parser, see Turns.
-- Pairing: days pair by index from each cycle start (day 1 with day 1). The chart x axis is "Day N"
-  up to the longer of this cycle's length (`Runway.cycleDayCount`) and the last cycle's.
+- Pairing: days pair by index from each cycle start (day 1 with day 1). The chart labels current UTC dates
+  and retains the previous dates in the tooltip, including any extra days at the end of a longer cycle.
 - `CycleComparison.compare(current:previous:)` compares totals so far, through yesterday. The last
   `byDay` entry is today, which is not over, so it is left out. The last cycle total runs through the
   same day index. Past the last cycle's final day (day 31 against a 30-day cycle), it is the whole last
@@ -623,7 +635,7 @@ The commit search is `author:@me author-date:>=<cycle start> user:<org>`. These 
   (`credits_used` on unlimited plans). PRs reviewed and commits are
   shown as counts but are not in the divisor. With 0 PRs there is no value. Credits used is all Copilot use on
   the account, also outside the organization.
-- `GitHubOutcomes.usdPerPRAuthored` is the USD form on the Dashboard General tab ("Cost per PR"): combined Copilot plus Portkey
+- `GitHubOutcomes.usdPerPRAuthored` is the USD form on the Dashboard Overview tab ("Cost per authored PR"): combined Copilot plus Portkey
   spend when a combined budget exists, else Copilot credits used x US$0.01, divided by the same PRs. With 0 PRs there is no value.
 
 ### Copilot code reviews
