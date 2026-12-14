@@ -32,6 +32,11 @@ public struct WhatsNew: Equatable, Sendable {
 
   // One entry per release with user-visible changes, keyed by version, at most maxLines lines. Add it in the release commit.
   public static let bundledNotes: [String: [String]] = [
+    "1.7.0": [
+      "The dashboard flags a provider at risk even when the total budget is fine.",
+      "Charts compare with the last cycle and show workday pacing.",
+      "Portkey sessions count, with cost per 1,000 requests.",
+    ],
     "1.6.2": [
       "GPT-6.3 Astra sessions show their cost.",
     ],
