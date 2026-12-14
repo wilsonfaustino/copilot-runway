@@ -25,12 +25,13 @@ public struct SessionCredits: Sendable {
   public let previousPortkey: PortkeySpend
   // Portkey USD per project in the cycle, for the Portkey By project card. credits holds USD.
   public let portkeyByProject: [ProjectCredits]
+  public let portkeySessions: [PortkeySession]
   public let warning: String?
 
   public static let empty = SessionCredits(
     byModel: [], byCategory: [], byModelAndCategory: [], bySource: [], byProject: [], bySession: [], byDay: [],
     previousByDay: [], cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil, cycleComparisonSentence: nil,
-    portkey: PortkeySpend(records: []), previousPortkey: PortkeySpend(records: []), portkeyByProject: [], warning: nil
+    portkey: PortkeySpend(records: []), previousPortkey: PortkeySpend(records: []), portkeyByProject: [], portkeySessions: [], warning: nil
   )
 
   // For a user with no Copilot. The day lists keep their days with 0 credits, so the chart shows only Portkey.
@@ -40,7 +41,7 @@ public struct SessionCredits: Sendable {
       byDay: byDay.map { DailyCredits(day: $0.day, credits: 0) },
       previousByDay: previousByDay.map { DailyCredits(day: $0.day, credits: 0) },
       cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil, cycleComparisonSentence: nil,
-      portkey: portkey, previousPortkey: previousPortkey, portkeyByProject: portkeyByProject, warning: warning
+      portkey: portkey, previousPortkey: previousPortkey, portkeyByProject: portkeyByProject, portkeySessions: portkeySessions, warning: warning
     )
   }
 
@@ -153,6 +154,7 @@ public struct SessionCredits: Sendable {
       portkey: PortkeySpend(records: currentPortkeyRecords),
       previousPortkey: PortkeySpend(records: portkeyRecords.filter { $0.timestamp < cycleStart }),
       portkeyByProject: ProjectName.portkeyProjects(records: currentPortkeyRecords),
+      portkeySessions: PortkeySession.top(records: currentPortkeyRecords, openCodeParents: openCodeParents),
       warning: warning
     )
   }

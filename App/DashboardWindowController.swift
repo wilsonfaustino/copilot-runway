@@ -7,7 +7,7 @@ import SwiftUI
 @Observable
 final class DashboardSelection {
   var tab = DashboardTab.general
-  // The last tab the user picked. The shown tab falls back to General while that row is missing or disabled.
+  // The last tab the user picked. The shown tab falls back to Overview while that row is missing or disabled.
   var chosenTab: DashboardTab?
 }
 

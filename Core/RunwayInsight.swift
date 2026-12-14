@@ -165,7 +165,7 @@ public enum RunwayInsight {
 
   // Rounded down (whole credits, or cents), so the burn stays under the target. A target of 0 is not a useful
   // instruction, so it gives nil.
-  private static func targetBurnText(
+  static func targetBurnText(
     usage: QuotaUsage, now: Date, locale: Locale, days: RunwayDays, unit: BudgetUnit
   ) -> String? {
     guard let requiredBurn = requiredDailyBurn(usage: usage, now: now, days: days) else { return nil }

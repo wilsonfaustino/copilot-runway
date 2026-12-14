@@ -27,7 +27,7 @@ struct ModelTaskSplitView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.regular) {
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: Theme.Spacing.regular, alignment: .leading)], spacing: 4) {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: Theme.Spacing.regular, alignment: .leading)], spacing: 4) {
         ForEach(taskSplit.categories, id: \.self) { category in
           HStack(spacing: Theme.Spacing.small) {
             RoundedRectangle(cornerRadius: Self.swatchRadius)
@@ -35,7 +35,7 @@ struct ModelTaskSplitView: View {
               .frame(width: Self.swatchSize, height: Self.swatchSize)
             Text(category.displayName)
           }
-          .captionStyle()
+          .font(.system(size: 12)).foregroundStyle(.secondary)
           .lineLimit(1)
           .scaleEffect(hoveredSegment?.category == category ? Self.legendHoverScale : 1, anchor: .leading)
           .animation(Self.legendHoverAnimation, value: hoveredSegment?.category == category)
@@ -66,7 +66,7 @@ struct ModelTaskSplitView: View {
           .accessibilityValue(taskSplit.rowSummary(for: item))
           if item.kind == .notInLocalSessions, let notInLocalSessionsNote {
             Text(notInLocalSessionsNote)
-              .captionStyle()
+              .font(.system(size: 12)).foregroundStyle(.secondary)
           }
         }
       }

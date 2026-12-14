@@ -242,7 +242,7 @@ public enum Credits {
 
   // Subagents can start their own subagents, so the walk goes up to the first session without a known parent.
   // The parent ids of a cycle have no top, so every session that reaches the cycle takes its smallest id as root.
-  private static func rootSessionId(of sessionId: String, parentBySession: [String: String]) -> String {
+  static func rootSessionId(of sessionId: String, parentBySession: [String: String]) -> String {
     var path = [sessionId]
     while let parentId = parentBySession[path[path.count - 1]] {
       if let cycleStart = path.firstIndex(of: parentId) {

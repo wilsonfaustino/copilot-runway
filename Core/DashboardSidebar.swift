@@ -7,7 +7,7 @@ public enum DashboardTab: String, CaseIterable, Sendable {
 
   public var title: String {
     switch self {
-    case .general: "General"
+    case .general: "Overview"
     case .copilot: "Copilot"
     case .portkey: "Portkey"
     }

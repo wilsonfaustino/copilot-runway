@@ -12,6 +12,7 @@ public struct PortkeyRecord: Equatable, Sendable {
   // The folder and OpenCode project root of the turn that holds the message, as in Turn. Set with the category.
   public internal(set) var directory: String?
   public internal(set) var projectRoot: String?
+  public internal(set) var sessionId: String?
 
   public init(
     model: String,
@@ -20,7 +21,8 @@ public struct PortkeyRecord: Equatable, Sendable {
     costUSD: Double?,
     category: TaskCategory = .uncategorized,
     directory: String? = nil,
-    projectRoot: String? = nil
+    projectRoot: String? = nil,
+    sessionId: String? = nil
   ) {
     self.model = model
     self.timestamp = timestamp
@@ -29,6 +31,7 @@ public struct PortkeyRecord: Equatable, Sendable {
     self.category = category
     self.directory = directory
     self.projectRoot = projectRoot
+    self.sessionId = sessionId
   }
 
   // The records of one turn, each with the category and folders of that turn. A turn with Copilot records gets the same category
@@ -51,6 +54,7 @@ public struct PortkeyRecord: Equatable, Sendable {
       categorizedRecord.category = category
       categorizedRecord.directory = turn.directory
       categorizedRecord.projectRoot = turn.projectRoot
+      categorizedRecord.sessionId = turn.sessionId
       return categorizedRecord
     }
   }
@@ -140,6 +144,8 @@ public struct PortkeySpend: Equatable, Sendable {
     let pricedCount = requestCount - unpricedCount
     return pricedCount > 0 ? totalUSD / Double(pricedCount) : nil
   }
+
+  public var usdPerThousandRequests: Double? { averageUSDPerRequest.map { $0 * 1_000 } }
 
   // For example "DeepSeek V4.1 Flash is 99% of Portkey spend, about $0.004 per request." nil with no spend.
   public func insightSentence(locale: Locale = .current) -> String? {
