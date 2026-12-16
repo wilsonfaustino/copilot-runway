@@ -32,6 +32,9 @@ public struct WhatsNew: Equatable, Sendable {
 
   // One entry per release with user-visible changes, keyed by version, at most maxLines lines. Add it in the release commit.
   public static let bundledNotes: [String: [String]] = [
+    "1.7.2": [
+      "The Amazon Ergo 1.0 Portkey model shows its name.",
+    ],
     "1.7.1": [
       "The DeepSeek V4.1 Flash 1214 Portkey build shows its name.",
     ],
