@@ -119,7 +119,7 @@ private func expectUSD(_ actual: Double, _ expected: Double, sourceLocation: Sou
   let portkey = try loadFixtureSessionCredits(withPortkey: true).portkey
   #expect(
     portkey.insightSentence(locale: englishLocale)
-      == "DeepSeek V4.1 Flash is 91% of Portkey spend, about $0.006 per request."
+      == "DeepSeek V4.1 Flash 1017 is 91% of Portkey spend, about $0.006 per request."
   )
 }
 

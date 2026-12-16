@@ -66,7 +66,8 @@ public enum ModelDisplayName {
 
   // Portkey ids are gateway paths. Keys are the last path part.
   static let portkey: [String: String] = [
-    "deepseek-v4p1-flash-1017": "DeepSeek V4.1 Flash",
+    "deepseek-v4p1-flash-1017": "DeepSeek V4.1 Flash 1017",
+    "deepseek-v4p1-flash-1214": "DeepSeek V4.1 Flash 1214",
     "glm-5p3-flash": "GLM 5.3 Flash",
   ]
 

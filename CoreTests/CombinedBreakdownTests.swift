@@ -30,7 +30,7 @@ private func expectUSDBreakdown(_ breakdown: ShareBreakdown, sourceLocation: Sou
   )
   expectUSDBreakdown(breakdown)
   #expect(breakdown.items.map(\.id) == [.entry("copilot:gpt-6.1-sol"), .entry("portkey:" + deepSeekGatewayID)])
-  #expect(breakdown.items.map(\.name) == ["GPT-6.1 Sol", "DeepSeek V4.1 Flash"])
+  #expect(breakdown.items.map(\.name) == ["GPT-6.1 Sol", "DeepSeek V4.1 Flash 1017"])
   #expect(breakdown.items.map(\.share) == [75, 25])
   expectUSD(breakdown.shareTotal, 4)
   expectUSD(breakdown.items[0].credits, 3)
@@ -51,7 +51,7 @@ private func expectUSDBreakdown(_ breakdown: ShareBreakdown, sourceLocation: Sou
 @Test func combinedModelsPortkeyOnly() {
   let breakdown = CombinedBreakdown.models(copilot: [], portkey: portkeySpend([("glm-5p3-flash", .omp, 0.2), (deepSeekGatewayID, .pi, 0.6)]))
   expectUSDBreakdown(breakdown)
-  #expect(breakdown.items.map(\.name) == ["DeepSeek V4.1 Flash", "GLM 5.3 Flash"])
+  #expect(breakdown.items.map(\.name) == ["DeepSeek V4.1 Flash 1017", "GLM 5.3 Flash"])
   #expect(breakdown.items.map(\.share) == [75, 25])
   expectUSD(breakdown.shareTotal, 0.8)
 }
@@ -73,7 +73,13 @@ private func expectUSDBreakdown(_ breakdown: ShareBreakdown, sourceLocation: Sou
 
 @Test func portkeyIDInTheNameTableGetsItsPortkeyName() {
   let breakdown = CombinedBreakdown.models(copilot: [], portkey: portkeySpend([(deepSeekGatewayID, .opencode, 0.1)]))
-  #expect(breakdown.items.map(\.name) == ["DeepSeek V4.1 Flash"])
+  #expect(breakdown.items.map(\.name) == ["DeepSeek V4.1 Flash 1017"])
+}
+
+@Test func twoDeepSeekBuildsShowTheirBuildNames() {
+  let decemberGatewayID = "@fireworks-ai-global/accounts/fireworks/models/deepseek-v4p1-flash-1214"
+  let breakdown = CombinedBreakdown.models(copilot: [], portkey: portkeySpend([(decemberGatewayID, .pi, 0.6), (deepSeekGatewayID, .pi, 0.4)]))
+  #expect(breakdown.items.map(\.name) == ["DeepSeek V4.1 Flash 1214", "DeepSeek V4.1 Flash 1017"])
 }
 
 // The Copilot id has no bundled name, so both rows would read "my-model". Only the Portkey row changes.

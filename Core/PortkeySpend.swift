@@ -147,7 +147,7 @@ public struct PortkeySpend: Equatable, Sendable {
 
   public var usdPerThousandRequests: Double? { averageUSDPerRequest.map { $0 * 1_000 } }
 
-  // For example "DeepSeek V4.1 Flash is 99% of Portkey spend, about $0.004 per request." nil with no spend.
+  // For example "DeepSeek V4.1 Flash 1017 is 99% of Portkey spend, about $0.004 per request." nil with no spend.
   public func insightSentence(locale: Locale = .current) -> String? {
     guard totalUSD > 0, let topModel = byModel.first, let averageUSDPerRequest else { return nil }
     let share = Credits.sharePercent(topModel.usd, of: totalUSD)
