@@ -69,6 +69,7 @@ public enum ModelDisplayName {
     "deepseek-v4p1-flash-1017": "DeepSeek V4.1 Flash 1017",
     "deepseek-v4p1-flash-1214": "DeepSeek V4.1 Flash 1214",
     "glm-5p3-flash": "GLM 5.3 Flash",
+    "global.amazon.ergo-1.0": "Amazon Ergo 1.0",
   ]
 
   // An id with no name shows as itself.

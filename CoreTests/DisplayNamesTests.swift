@@ -43,6 +43,7 @@ import Testing
   #expect(ModelDisplayName.portkeyName(for: "@fireworks-ai-global/accounts/fireworks/models/deepseek-v4p1-flash-1017") == "DeepSeek V4.1 Flash 1017")
   #expect(ModelDisplayName.portkeyName(for: "@fireworks-ai-global/accounts/fireworks/models/deepseek-v4p1-flash-1214") == "DeepSeek V4.1 Flash 1214")
   #expect(ModelDisplayName.portkeyName(for: "@fireworks-ai-global/accounts/fireworks/models/glm-5p3-flash") == "GLM 5.3 Flash")
+  #expect(ModelDisplayName.portkeyName(for: "@bedrock-aifoundry-euc1-001/global.amazon.ergo-1.0") == "Amazon Ergo 1.0")
 }
 
 @Test func unknownGatewayModelShowsTheLastPathPart() {
