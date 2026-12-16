@@ -40,7 +40,8 @@ import Testing
 }
 
 @Test func portkeyModelsShowReadableNames() {
-  #expect(ModelDisplayName.portkeyName(for: "@fireworks-ai-global/accounts/fireworks/models/deepseek-v4p1-flash-1017") == "DeepSeek V4.1 Flash")
+  #expect(ModelDisplayName.portkeyName(for: "@fireworks-ai-global/accounts/fireworks/models/deepseek-v4p1-flash-1017") == "DeepSeek V4.1 Flash 1017")
+  #expect(ModelDisplayName.portkeyName(for: "@fireworks-ai-global/accounts/fireworks/models/deepseek-v4p1-flash-1214") == "DeepSeek V4.1 Flash 1214")
   #expect(ModelDisplayName.portkeyName(for: "@fireworks-ai-global/accounts/fireworks/models/glm-5p3-flash") == "GLM 5.3 Flash")
 }
 
