@@ -17,9 +17,15 @@ public enum CopilotSessionParser {
     inDirectory directory: URL = sessionStateDirectory,
     since cycleStart: Date
   ) -> (turns: [Turn], hasUndecodableFile: Bool) {
+    var seenUsageIds = Set<String>()
+    return turns(inDirectory: directory, since: cycleStart, seenUsageIds: &seenUsageIds)
+  }
+
+  static func turns(
+    inDirectory directory: URL, since cycleStart: Date, seenUsageIds: inout Set<String>
+  ) -> (turns: [Turn], hasUndecodableFile: Bool) {
     guard let sessionFolders = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
     else { return ([], false) }
-    var seenUsageIds = Set<String>()
     var allTurns: [Turn] = []
     var hasUndecodableFile = false
     // Sorted, so a usage id in two folders always counts for the same folder.

@@ -5,6 +5,7 @@ enum SettingsTab: Hashable, CaseIterable {
   case general
   case runway
   case sources
+  case containers
   case about
 }
 
@@ -43,6 +44,7 @@ final class SettingsWindowController: NSWindowController {
     addTab(.general, label: "General", systemImage: "gearshape", content: SettingsGeneralTab(usageStore: usageStore))
     addTab(.runway, label: "Runway", systemImage: "gauge.with.needle", content: SettingsRunwayTab(usageStore: usageStore))
     addTab(.sources, label: "Sources", systemImage: "tray.2", content: SettingsSourcesTab(usageStore: usageStore))
+    addTab(.containers, label: "Containers", systemImage: "shippingbox", content: SettingsContainersTab(usageStore: usageStore))
     addTab(.about, label: "About", systemImage: "info.circle", content: SettingsAboutTab(usageStore: usageStore))
 
     let window = NSWindow(contentViewController: tabViewController)

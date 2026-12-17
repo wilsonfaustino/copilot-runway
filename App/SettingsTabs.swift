@@ -554,3 +554,63 @@ private struct SupportCard: View {
     .cardStyle(padding: Theme.Spacing.panel)
   }
 }
+
+struct SettingsContainersTab: View {
+  let usageStore: UsageStore
+
+  var body: some View {
+    SettingsTabLayout {
+      SettingsRow(label: "Docker") {
+        Toggle("Track dev container usage", isOn: Binding(get: { usageStore.dockerEnabled }, set: usageStore.enableDocker))
+        SettingsCaption("Choose trusted containers on your local Docker engine. Runway uses docker exec to run a read-only Python 3 script inside each selection.")
+        SettingsCaption("Usage stays on this Mac. Deselect a container to remove its saved usage. Turning tracking off clears all selections and saved container usage.")
+      }
+      if let issue = usageStore.dockerIssue {
+        SettingsRow(label: "Status") { SettingsCaption(issue) }
+      }
+      if usageStore.dockerEnabled {
+        SettingsDivider()
+        SettingsRow(label: "Containers") {
+          HStack {
+            Button("Refresh") { usageStore.refreshContainers() }
+              .controlSize(.small)
+            if usageStore.syncingContainers {
+              ProgressView().controlSize(.small)
+              Text("Refreshing…").foregroundStyle(.secondary)
+            }
+          }
+          if usageStore.dockerEnvironments.isEmpty && !usageStore.syncingContainers && usageStore.dockerIssue == nil {
+            SettingsCaption("No containers found in the current Docker context.")
+          }
+          ForEach(usageStore.dockerEnvironments) { env in
+            let selected = usageStore.selectedContainers[env.id] != nil
+            Toggle(env.name, isOn: Binding(get: { selected }, set: { usageStore.selectContainer(env, selected: $0) }))
+              .disabled(!env.running && !selected)
+              .padding(.top, 6)
+            if selected || !env.running {
+              SettingsCaption(status(env))
+                .padding(.leading, 20)
+            }
+          }
+        }
+      }
+    }
+    .toggleStyle(.checkbox)
+    .disabled(usageStore.syncingContainers)
+    #if DEBUG
+    .disabled(DemoLaunch.isActive)
+    #endif
+  }
+
+  private func status(_ environment: DockerEnvironment) -> String {
+    var parts = [String]()
+    if let issue = environment.issue { parts.append(issue) }
+    else if !environment.running { parts.append("Stopped") }
+    if let date = environment.lastSync {
+      let agents = environment.agents.map(\.displayName)
+      parts.append(agents.isEmpty ? "No recent usage" : agents.joined(separator: ", "))
+      parts.append("Last synced " + date.formatted(date: .abbreviated, time: .shortened))
+    }
+    return parts.joined(separator: " · ")
+  }
+}

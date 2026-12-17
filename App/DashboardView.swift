@@ -26,6 +26,9 @@ struct DashboardView: View {
   var body: some View {
     tabContent(selection.tab)
       .frame(minWidth: 720, minHeight: 560)
+      .onChange(of: Set(usageStore.environmentCredits.keys)) {
+        if usageStore.environmentCredits[environment] == nil { environment = "all" }
+      }
       .onChange(of: chrome, initial: true) {
         chromeDidChange(selection.tab.title, cycleSubtitle, usageStore.usage != nil)
       }
@@ -58,6 +61,53 @@ struct DashboardView: View {
 
   private var gaugeHealth: RunwayHealth {
     RunwayHealth(usage: usageStore.gaugeUsage, hasError: usageStore.hasUsageError, now: .now, days: usageStore.runwayDays)
+  }
+
+  @State private var environment = "all"
+
+  private var breakdowns: SessionCredits {
+    guard let credits = usageStore.environmentCredits[environment] else { return usageStore.sessionCredits }
+    return usageStore.isPortkeyOnly ? credits.withoutCopilot() : credits
+  }
+
+  @ViewBuilder private var environmentPicker: some View {
+    if !usageStore.environmentCredits.isEmpty {
+      Picker("Breakdowns", selection: $environment) {
+        Text("All environments").tag("all")
+        Text("This Mac").tag("host")
+        ForEach(usageStore.dockerEnvironments) { env in
+          if usageStore.environmentCredits[env.id] != nil { Text(env.name).tag(env.id) }
+        }
+      }
+      .fixedSize()
+      let tokens = switch selection.tab {
+      case .general: breakdowns.copilotTokens + breakdowns.portkey.tokens
+      case .copilot: breakdowns.copilotTokens
+      case .portkey: breakdowns.portkey.tokens
+      }
+      HStack(spacing: Theme.Spacing.panel) {
+        tokenCount("Fresh input", tokens.input)
+        tokenCount("Cached input", tokens.cachedInput)
+        tokenCount("Cache writes", tokens.cacheWrite)
+        tokenCount("Output", tokens.output)
+      }
+      .cardStyle(padding: Theme.Spacing.panel)
+    }
+  }
+
+  private func tokenCount(_ title: String, _ count: Int) -> some View {
+    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+      Text(title).font(.callout).foregroundStyle(.secondary)
+      Text(count, format: .number)
+        .font(.title3.weight(.medium))
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("\(title) tokens")
+    .accessibilityValue(count.formatted())
   }
 
   @State private var cumulative = false
@@ -102,6 +152,7 @@ struct DashboardView: View {
         providerCard(usage: usage, copilot: copilot, portkey: portkey)
         attribution(usage, overview: true)
         burnChart(resetDate: usage.resetDate, budget: budget, unit: unit)
+        environmentPicker
         overviewBreakdowns
       } else {
         errorText
@@ -109,6 +160,7 @@ struct DashboardView: View {
     case .portkeyOnly(let absence):
       if let resetDate = usageStore.cycleResetDate {
         portkeySummary(resetDate: resetDate, absence: absence)
+        environmentPicker
         overviewBreakdowns
       }
     case .noPortkeyData:
@@ -120,7 +172,7 @@ struct DashboardView: View {
     Grid(horizontalSpacing: Theme.Spacing.section, verticalSpacing: Theme.Spacing.section) {
       GridRow {
         combinedTaskCard
-        projectsCard(CombinedBreakdown.projects(copilot: usageStore.projectCredits, portkey: usageStore.portkeyByProject))
+        projectsCard(CombinedBreakdown.projects(copilot: breakdowns.byProject, portkey: breakdowns.portkeyByProject))
       }
       GridRow {
         combinedModelCard
@@ -147,6 +199,7 @@ struct DashboardView: View {
       .fixedSize(horizontal: false, vertical: true)
       attribution(usage, overview: false)
       burnChart(resetDate: usage.resetDate, budget: usage, unit: .credits)
+      environmentPicker
       modelCard(usage: usage)
       agentCard(usage: usage)
       HStack(alignment: .top, spacing: Theme.Spacing.section) {
@@ -162,9 +215,10 @@ struct DashboardView: View {
 
   private var portkeyTab: some View {
     let reset = usageStore.cycleResetDate ?? PortkeyOnly.resetDate(now: .now)
-    let spend = usageStore.portkeySpend
+    let spend = breakdowns.portkey
     return Group {
       portkeySummary(resetDate: reset)
+      environmentPicker
       if !spend.byModel.isEmpty {
         PortkeyModelTable(spend: spend)
         agentStrip(breakdown: CombinedBreakdown.agents(copilot: [], portkey: spend), sources: spend.bySource.map(\.source))
@@ -174,7 +228,7 @@ struct DashboardView: View {
             breakdown: CombinedTaskSpend.breakdown(copilot: [], portkeyRecords: spend.records),
             colors: taskColors, marksSmallShares: true
           )
-          projectsCard(usageStore.portkeyByProject)
+          projectsCard(breakdowns.portkeyByProject)
         }
         .fixedSize(horizontal: false, vertical: true)
         portkeySessions
@@ -498,7 +552,7 @@ struct DashboardView: View {
   private var taskCard: some View {
     shareCard(
       title: "By task",
-      breakdown: ShareBreakdown.tasks(usageStore.categoryCredits),
+      breakdown: ShareBreakdown.tasks(breakdowns.byCategory),
       colors: taskColors,
       marksSmallShares: true
     )
@@ -508,7 +562,7 @@ struct DashboardView: View {
   private var combinedTaskCard: some View {
     shareCard(
       title: "By task",
-      breakdown: CombinedTaskSpend.breakdown(copilot: usageStore.categoryCredits, portkeyRecords: usageStore.portkeySpend.records),
+      breakdown: CombinedTaskSpend.breakdown(copilot: breakdowns.byCategory, portkeyRecords: breakdowns.portkey.records),
       colors: taskColors,
       marksSmallShares: true
     )
@@ -516,9 +570,9 @@ struct DashboardView: View {
 
   // The notes also show with no priced spend, because they explain the empty text.
   private var combinedModelCard: some View {
-    let breakdown = CombinedBreakdown.models(copilot: usageStore.modelCredits, portkey: usageStore.portkeySpend)
+    let breakdown = CombinedBreakdown.models(copilot: breakdowns.byModel, portkey: breakdowns.portkey)
     var footnotes: [String] = []
-    if usageStore.modelCredits.contains(where: \.isMissingPrice) {
+    if breakdowns.byModel.contains(where: \.isMissingPrice) {
       footnotes.append("Copilot: some messages have no price, so the total misses them.")
     }
     return shareCard(
@@ -528,42 +582,42 @@ struct DashboardView: View {
 
   // Portkey-only mode empties sourceCredits, so the colors also come from the Portkey sources.
   private var combinedAgentCard: some View {
-    let sources = Set(usageStore.sourceCredits.map(\.source) + usageStore.portkeySpend.bySource.map(\.source))
+    let sources = Set(breakdowns.bySource.map(\.source) + breakdowns.portkey.bySource.map(\.source))
     return shareCard(
       title: "By agent",
-      breakdown: CombinedBreakdown.agents(copilot: usageStore.sourceCredits, portkey: usageStore.portkeySpend),
+      breakdown: CombinedBreakdown.agents(copilot: breakdowns.bySource, portkey: breakdowns.portkey),
       colors: Dictionary(uniqueKeysWithValues: sources.map { (.entry($0.displayName), Theme.agentColor($0)) })
     )
   }
 
   private func modelCard(usage: QuotaUsage) -> some View {
     let breakdown = ShareBreakdown.models(
-      usageStore.modelCredits, githubCredits: usage.creditsUsed, namedModelLimit: ShareBreakdown.taskSplitModelLimit
+      breakdowns.byModel, githubCredits: environment == "all" ? usage.creditsUsed : 0, namedModelLimit: ShareBreakdown.taskSplitModelLimit
     )
     var footnotes: [String] = []
-    if let unpricedModelsNote = ShareBreakdown.unpricedModelsNote(usageStore.modelCredits) {
+    if let unpricedModelsNote = ShareBreakdown.unpricedModelsNote(breakdowns.byModel) {
       footnotes.append(unpricedModelsNote)
     }
-    if !usageStore.lowCacheSentences.isEmpty {
-      footnotes.append(usageStore.lowCacheSentences.joined(separator: " "))
+    if !breakdowns.lowCacheSentences.isEmpty {
+      footnotes.append(breakdowns.lowCacheSentences.joined(separator: " "))
     }
-    if let modelEfficiencyNote = usageStore.modelEfficiencyNote {
+    if let modelEfficiencyNote = breakdowns.modelEfficiencyNote {
       footnotes.append(modelEfficiencyNote)
     }
     return shareCard(
       title: "By model",
       breakdown: breakdown,
       colors: [:],
-      taskSplit: ModelTaskSplit(breakdown: breakdown, modelCategoryCredits: usageStore.modelCategoryCredits),
+      taskSplit: ModelTaskSplit(breakdown: breakdown, modelCategoryCredits: breakdowns.byModelAndCategory),
       footnotes: footnotes,
       notInLocalSessionsNote: usageStore.copilotReviewCount.flatMap { reviewCount in
-        breakdown.copilotReviewNote(reviewCount: reviewCount, modelCredits: usageStore.modelCredits)
+        breakdown.copilotReviewNote(reviewCount: reviewCount, modelCredits: breakdowns.byModel)
       }
     )
   }
 
   private func agentCard(usage: QuotaUsage) -> some View {
-    let sourceCredits = usageStore.sourceCredits
+    let sourceCredits = breakdowns.bySource
     let breakdown = ShareBreakdown.local(entries: sourceCredits.map { ($0.source.displayName, $0.credits) })
     let rates = sourceCredits.map { source in
       let average = Runway.averageDailyBurn(credits: source.credits, resetDate: usage.resetDate, now: .now, days: usageStore.runwayDays)
@@ -574,8 +628,8 @@ struct DashboardView: View {
   }
 
   private var projectCard: some View {
-    let breakdown = ProjectName.breakdown(usageStore.projectCredits)
-    let projectCount = usageStore.projectCredits.count
+    let breakdown = ProjectName.breakdown(breakdowns.byProject)
+    let projectCount = breakdowns.byProject.count
     return shareCard(
       title: "By project",
       breakdown: breakdown,
@@ -633,9 +687,9 @@ struct DashboardView: View {
   }
 
   private var portkeySessions: some View {
-    let sessions = usageStore.sessionCredits.portkeySessions
-    let total = usageStore.portkeySpend.totalUSD
-    let colors = Theme.projectColors(for: ProjectName.breakdown(usageStore.portkeyByProject))
+    let sessions = breakdowns.portkeySessions
+    let total = breakdowns.portkey.totalUSD
+    let colors = Theme.projectColors(for: ProjectName.breakdown(breakdowns.portkeyByProject))
     return VStack(alignment: .leading, spacing: Theme.Spacing.section) {
       HStack {
         Text("Top sessions").font(Self.cardTitleFont)
@@ -667,11 +721,11 @@ struct DashboardView: View {
   // MARK: Top sessions
 
   private var topSessionsCard: some View {
-    let sessions = usageStore.sessionSpends
+    let sessions = breakdowns.bySession
     let localTotal = sessions.reduce(0) { $0 + $1.credits }
     let topSessions = Array(sessions.prefix(SessionSpend.topCount))
     // A session bar takes its project's color, gray when the project folds into "Other projects".
-    let projectColors = Theme.projectColors(for: ProjectName.breakdown(usageStore.projectCredits))
+    let projectColors = Theme.projectColors(for: ProjectName.breakdown(breakdowns.byProject))
     return VStack(alignment: .leading, spacing: Theme.Spacing.regular) {
       HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.small) {
         Text("Top sessions")

@@ -14,6 +14,15 @@ public struct TokenUsage: Equatable, Sendable {
     self.output = output
   }
 
+  public static let zero = TokenUsage(input: 0, cachedInput: 0, cacheWrite: 0, output: 0)
+
+  public static func + (left: Self, right: Self) -> Self {
+    Self(
+      input: left.input + right.input, cachedInput: left.cachedInput + right.cachedInput,
+      cacheWrite: left.cacheWrite + right.cacheWrite, output: left.output + right.output
+    )
+  }
+
   public var promptTokens: Int { input + cachedInput + cacheWrite }
 }
 

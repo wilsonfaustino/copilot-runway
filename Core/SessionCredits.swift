@@ -1,6 +1,7 @@
 import Foundation
 
 public struct SessionCredits: Sendable {
+  public let copilotTokens: TokenUsage
   public let byModel: [ModelCredits]
   public let byCategory: [CategoryCredits]
   public let byModelAndCategory: [ModelCategoryCredits]
@@ -29,7 +30,7 @@ public struct SessionCredits: Sendable {
   public let warning: String?
 
   public static let empty = SessionCredits(
-    byModel: [], byCategory: [], byModelAndCategory: [], bySource: [], byProject: [], bySession: [], byDay: [],
+    copilotTokens: .zero, byModel: [], byCategory: [], byModelAndCategory: [], bySource: [], byProject: [], bySession: [], byDay: [],
     previousByDay: [], cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil, cycleComparisonSentence: nil,
     portkey: PortkeySpend(records: []), previousPortkey: PortkeySpend(records: []), portkeyByProject: [], portkeySessions: [], warning: nil
   )
@@ -37,7 +38,7 @@ public struct SessionCredits: Sendable {
   // For a user with no Copilot. The day lists keep their days with 0 credits, so the chart shows only Portkey.
   public func withoutCopilot() -> SessionCredits {
     SessionCredits(
-      byModel: [], byCategory: [], byModelAndCategory: [], bySource: [], byProject: [], bySession: [],
+      copilotTokens: .zero, byModel: [], byCategory: [], byModelAndCategory: [], bySource: [], byProject: [], bySession: [],
       byDay: byDay.map { DailyCredits(day: $0.day, credits: 0) },
       previousByDay: previousByDay.map { DailyCredits(day: $0.day, credits: 0) },
       cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil, cycleComparisonSentence: nil,
@@ -52,7 +53,9 @@ public struct SessionCredits: Sendable {
     openCodeDirectory: URL = OpenCodeSessionParser.dataDirectory,
     ompDirectory: URL = PiSessionParser.ompSessionsDirectory,
     copilotDirectory: URL = CopilotSessionParser.sessionStateDirectory,
-    priceURL: URL = PriceTable.overrideURL
+    priceURL: URL = PriceTable.overrideURL,
+    containers: [ContainerUsage] = [],
+    environment: ((String, SessionCredits) -> Void)? = nil
   ) -> SessionCredits {
     var warnings: [String] = []
     let prices: [String: ModelPrice]
@@ -65,10 +68,10 @@ public struct SessionCredits: Sendable {
     // One cycle back, for previousByDay. aggregate keeps the earlier records out of every current total.
     let previousCycleStart = Runway.cycleStart(resetDate: cycleStart)
     // Pi and omp share one set, so a session copied between ~/.pi and ~/.omp counts once, as Pi.
-    var seenResponseIds = Set<String>()
+    var seen = SessionIDs()
     var portkeyRecords: [PortkeyRecord] = []
     let piTurns = PiSessionParser.turns(
-      inDirectory: piDirectory, source: .pi, since: previousCycleStart, splitAt: cycleStart, seenResponseIds: &seenResponseIds,
+      inDirectory: piDirectory, source: .pi, since: previousCycleStart, splitAt: cycleStart, seenResponseIds: &seen.pi,
       portkeyRecords: &portkeyRecords
     )
     var turns = piTurns.turns
@@ -76,35 +79,41 @@ public struct SessionCredits: Sendable {
       warnings.append("Cannot read some Pi sessions.")
     }
     let ompTurns = PiSessionParser.turns(
-      inDirectory: ompDirectory, source: .omp, since: previousCycleStart, splitAt: cycleStart, seenResponseIds: &seenResponseIds,
+      inDirectory: ompDirectory, source: .omp, since: previousCycleStart, splitAt: cycleStart, seenResponseIds: &seen.pi,
       portkeyRecords: &portkeyRecords
     )
     turns += ompTurns.turns
     if ompTurns.hasUndecodableFile {
       warnings.append("Cannot read some omp sessions.")
     }
-    let copilotTurns = CopilotSessionParser.turns(inDirectory: copilotDirectory, since: previousCycleStart)
+    let copilotTurns = CopilotSessionParser.turns(inDirectory: copilotDirectory, since: previousCycleStart, seenUsageIds: &seen.copilot)
     turns += copilotTurns.turns
     if copilotTurns.hasUndecodableFile {
       warnings.append("Cannot read some Copilot sessions.")
     }
     do {
-      let openCodeRead = try OpenCodeSessionParser.read(inDirectory: openCodeDirectory, since: previousCycleStart, splitAt: cycleStart)
+      let openCodeRead = try OpenCodeSessionParser.read(inDirectory: openCodeDirectory, since: previousCycleStart, splitAt: cycleStart) { id in
+        if !containers.isEmpty { seen.openCode.insert(id) }
+      }
       turns += openCodeRead.turns
       portkeyRecords += openCodeRead.portkeyRecords
     } catch {
+      seen.openCode.removeAll()
       warnings.append("Cannot read OpenCode sessions.")
     }
     // An ancestor can have no usage in the cycle, so the parent ids are read apart from the turns.
     let openCodeParents = (try? OpenCodeSessionParser.parentSessions(inDirectory: openCodeDirectory)) ?? [:]
-    return aggregate(
-      turns: turns,
-      prices: prices,
-      openCodeParents: openCodeParents,
-      portkeyRecords: portkeyRecords,
-      cycleStart: cycleStart,
-      now: now,
-      warning: warnings.isEmpty ? nil : warnings.joined(separator: " ")
+    var combined = SessionData(turns: turns, portkey: portkeyRecords, parents: openCodeParents)
+    if !containers.isEmpty {
+      environment?("host", combined.credits(prices: prices, cycleStart: cycleStart, now: now))
+    }
+    for container in containers {
+      let sessions = container.sessions(since: previousCycleStart, split: cycleStart, seen: &seen)
+      environment?(container.id, sessions.credits(prices: prices, cycleStart: cycleStart, now: now))
+      combined.append(sessions)
+    }
+    return combined.credits(
+      prices: prices, cycleStart: cycleStart, now: now, warning: warnings.isEmpty ? nil : warnings.joined(separator: " ")
     )
   }
 
@@ -139,6 +148,7 @@ public struct SessionCredits: Sendable {
       calendar: Runway.utcCalendar
     )
     return SessionCredits(
+      copilotTokens: records.reduce(.zero) { $0 + $1.tokens },
       byModel: Credits.byModel(records: records, prices: prices),
       byCategory: Credits.byCategory(turns: currentTurns, prices: prices),
       byModelAndCategory: Credits.byModelAndCategory(turns: currentTurns, prices: prices),

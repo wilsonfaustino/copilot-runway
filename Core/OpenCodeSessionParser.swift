@@ -103,12 +103,13 @@ public enum OpenCodeSessionParser {
   public static func read(
     inDirectory directory: URL = dataDirectory,
     since cycleStart: Date,
-    splitAt: Date? = nil
+    splitAt: Date? = nil,
+    onMessage: (String) -> Void = { _ in }
   ) throws -> (turns: [Turn], portkeyRecords: [PortkeyRecord]) {
     var turns: [Turn] = []
     var portkeyRecords: [PortkeyRecord] = []
     for databaseURL in databaseURLs(in: directory) {
-      let databaseRead = try read(inDatabaseAt: databaseURL, since: cycleStart, splitAt: splitAt)
+      let databaseRead = try read(inDatabaseAt: databaseURL, since: cycleStart, splitAt: splitAt, onMessage: onMessage)
       turns += databaseRead.turns
       portkeyRecords += databaseRead.portkeyRecords
     }
@@ -125,7 +126,8 @@ public enum OpenCodeSessionParser {
   static func read(
     inDatabaseAt databaseURL: URL,
     since cycleStart: Date,
-    splitAt: Date? = nil
+    splitAt: Date? = nil,
+    onMessage: (String) -> Void = { _ in }
   ) throws -> (turns: [Turn], portkeyRecords: [PortkeyRecord]) {
     let database = try openDatabase(at: databaseURL)
     defer { sqlite3_close(database) }
@@ -163,15 +165,17 @@ public enum OpenCodeSessionParser {
       if type == "assistant", let provider = text(statement, 5), PortkeyRecord.isPortkey(provider: provider),
         let model = text(statement, 6)
       {
+        onMessage(messageId)
         let storedCostUSD = sqlite3_column_type(statement, 15) == SQLITE_NULL ? nil : sqlite3_column_double(statement, 15)
         let rowTokens = tokens(statement, firstColumn: 7)
         let costUSD = PortkeyRecord.costUSD(stored: storedCostUSD, tokenCount: rowTokens.promptTokens + rowTokens.output)
-        portkeyRecord = PortkeyRecord(model: model, timestamp: timestamp, source: .opencode, costUSD: costUSD)
+        portkeyRecord = PortkeyRecord(model: model, timestamp: timestamp, source: .opencode, costUSD: costUSD, tokens: rowTokens)
       }
       builders[isBeforeSplit ? 1 : 0].add(session: session, type: type, timestamp: timestamp, portkeyRecord: portkeyRecord) { turn in
         turn.agent = turn.agent ?? text(statement, 4)
         turn.toolCalls += toolCallsByMessageId[messageId] ?? []
         if text(statement, 5) == copilotProvider, let model = text(statement, 6) {
+          onMessage(messageId)
           turn.records.append(UsageRecord(model: model, timestamp: timestamp, tokens: tokens(statement, firstColumn: 7)))
         }
       }
