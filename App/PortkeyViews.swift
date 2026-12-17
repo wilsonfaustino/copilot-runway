@@ -88,8 +88,10 @@ struct PortkeyCard: View {
 
   private var header: some View {
     HStack(spacing: 8) {
-      Image(systemName: "arrow.triangle.branch")
-        .font(.system(size: 12, weight: .semibold))
+      Image("PortkeyMark")
+        .resizable()
+        .scaledToFit()
+        .frame(width: 13, height: 13)
         .foregroundStyle(Theme.portkeyModelColor(rank: 0))
         .accessibilityHidden(true)
       Text("Portkey")
