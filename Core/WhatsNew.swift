@@ -32,6 +32,11 @@ public struct WhatsNew: Equatable, Sendable {
 
   // One entry per release with user-visible changes, keyed by version, at most maxLines lines. Add it in the release commit.
   public static let bundledNotes: [String: [String]] = [
+    "1.8.1": [
+      "Runway recalculates Portkey spend for both cycles using known local rates.",
+      "The Portkey tab flags differences from costs recorded by each agent.",
+      "Choose recorded costs only in Settings > Sources.",
+    ],
     "1.8.0": [
       "Track usage from local Docker containers you select in Settings.",
       "The dashboard shows tokens and spend for each environment.",
