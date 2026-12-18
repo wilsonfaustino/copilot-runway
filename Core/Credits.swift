@@ -75,7 +75,6 @@ public struct DailyCredits: Equatable, Sendable {
 public enum Credits {
   // 1 AI credit = $0.01 USD (GitHub models and pricing page).
   static let usdPerCredit = 0.01
-  static let tokensPerPriceUnit = 1_000_000.0
 
   // Sums of the same spend in a different order can differ in the last bits, for example 0.1 + 0.2 and 0.3. A sort
   // rounds to a billionth of a dollar so that such rows tie and the name decides.
@@ -84,14 +83,7 @@ public enum Credits {
   }
 
   public static func credits(for tokens: TokenUsage, price: ModelPrice) -> Double {
-    let rates = price.rates(promptTokens: tokens.promptTokens)
-    let usd = (
-      Double(tokens.input) * rates.input
-        + Double(tokens.cachedInput) * rates.cachedInput
-        + Double(tokens.cacheWrite) * rates.cacheWrite
-        + Double(tokens.output) * rates.output
-    ) / tokensPerPriceUnit
-    return usd / usdPerCredit
+    price.usd(for: tokens) / usdPerCredit
   }
 
   // The billed credits of a Copilot CLI or app message, else its tokens at the PriceTable rate. nil when neither exists.

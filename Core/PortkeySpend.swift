@@ -5,8 +5,17 @@ public struct PortkeyRecord: Equatable, Sendable {
   public let model: String
   public let timestamp: Date
   public let source: SessionSource
-  // The cost the agent stored, in USD. nil when the message has none: the record is unpriced.
-  public let costUSD: Double?
+  // Preserve the agent's USD amount even when a local estimate fills or corrects it.
+  public let recordedCostUSD: Double?
+  public internal(set) var estimatedCostUSD: Double?
+  public var costUSD: Double? { estimatedCostUSD ?? recordedCostUSD }
+
+  // Ignore rounding when agents store fewer decimal places.
+  var hasPriceMismatch: Bool {
+    guard let recordedCostUSD, let estimatedCostUSD else { return false }
+    return abs(recordedCostUSD - estimatedCostUSD) > max(0.0000005, estimatedCostUSD * 0.001)
+  }
+
   public let tokens: TokenUsage
   // The TaskCategorizer category of the turn that holds the message, set by the parser when the turn ends.
   public internal(set) var category: TaskCategory
@@ -29,7 +38,7 @@ public struct PortkeyRecord: Equatable, Sendable {
     self.model = model
     self.timestamp = timestamp
     self.source = source
-    self.costUSD = costUSD
+    self.recordedCostUSD = costUSD
     self.tokens = tokens
     self.category = category
     self.directory = directory
@@ -88,6 +97,11 @@ public struct PortkeySourceSpend: Equatable, Sendable {
 }
 
 public struct PortkeyModelSourceSpend: Equatable, Sendable {
+  public let recordedUSD: Double
+  public let comparedCount: Int
+  public let latestMatches: Bool?
+  public let mismatchCount: Int
+  public let backfilledCount: Int
   public let model: String
   public let source: SessionSource
   public let usd: Double
@@ -100,6 +114,8 @@ public struct PortkeySpend: Equatable, Sendable {
   public let records: [PortkeyRecord]
   public let tokens: TokenUsage
   public let totalUSD: Double
+  public let recordedUSD: Double
+  public let estimatedCount: Int
   public let unpricedCount: Int
   // Highest spend first, then by id.
   public let byModel: [PortkeyModelSpend]
@@ -112,6 +128,8 @@ public struct PortkeySpend: Equatable, Sendable {
     self.records = records
     tokens = records.reduce(.zero) { $0 + $1.tokens }
     totalUSD = Self.usd(of: records)
+    recordedUSD = Self.recordedUSD(of: records)
+    estimatedCount = records.count { $0.estimatedCostUSD != nil }
     unpricedCount = records.filter { $0.costUSD == nil }.count
     let byModel = Dictionary(grouping: records, by: \.model)
       .map { PortkeyModelSpend(model: $0.key, usd: Self.usd(of: $0.value), requestCount: $0.value.count) }
@@ -122,13 +140,46 @@ public struct PortkeySpend: Equatable, Sendable {
       .sorted { ($1.usd, $0.source.rawValue) < ($0.usd, $1.source.rawValue) }
     let modelRank = Dictionary(uniqueKeysWithValues: byModel.enumerated().map { ($0.element.model, $0.offset) })
     byModelAndSource = Dictionary(grouping: records) { ModelSourceKey(model: $0.model, source: $0.source) }
-      .map { PortkeyModelSourceSpend(model: $0.key.model, source: $0.key.source, usd: Self.usd(of: $0.value), requestCount: $0.value.count) }
+      .map { key, requests in
+        let compared = requests.filter { $0.estimatedCostUSD != nil && $0.recordedCostUSD != nil }
+        let latest = compared.max { $0.timestamp < $1.timestamp }
+        return PortkeyModelSourceSpend(
+          recordedUSD: Self.recordedUSD(of: requests),
+          comparedCount: compared.count, latestMatches: latest.map { !$0.hasPriceMismatch },
+          mismatchCount: requests.count { $0.hasPriceMismatch },
+          backfilledCount: requests.count { $0.recordedCostUSD == nil && $0.estimatedCostUSD != nil },
+          model: key.model, source: key.source, usd: Self.usd(of: requests), requestCount: requests.count
+        )
+      }
       .sorted {
         (modelRank[$0.model]!, $1.usd, $0.source.rawValue) < (modelRank[$1.model]!, $0.usd, $1.source.rawValue)
       }
   }
 
   public var requestCount: Int { records.count }
+
+  public var mismatchCount: Int { byModelAndSource.reduce(0) { $0 + $1.mismatchCount } }
+  public var backfilledCount: Int { byModelAndSource.reduce(0) { $0 + $1.backfilledCount } }
+
+  // Compare each agent against the same rates for its own tokens. Raw USD per request
+  // can differ simply because one agent uses more cached input or longer responses.
+  public var pricingWarnings: [String] {
+    byModel.compactMap { entry in
+      let cells = byModelAndSource.filter { $0.model == entry.model && $0.comparedCount > 0 }
+      let different = cells.filter { $0.mismatchCount > 0 }
+      guard !different.isEmpty else { return nil }
+      let matching = cells.filter { $0.latestMatches == true }
+      let agents = different.map { "\($0.source.displayName) (\($0.mismatchCount.formatted()) of \($0.comparedCount.formatted()))" }
+        .joined(separator: ", ")
+      let model = ModelDisplayName.portkeyName(for: entry.model)
+      var note = "Recorded costs differed from local rates for \(model) in \(agents)."
+      if !matching.isEmpty {
+        let others = matching.map { $0.source.displayName }.joined(separator: ", ")
+        note += " Latest comparable costs in \(others) match."
+      }
+      return note
+    }
+  }
 
   // nil when the model has no request from the source.
   public func cell(model: String, source: SessionSource) -> PortkeyModelSourceSpend? {
@@ -170,6 +221,10 @@ public struct PortkeySpend: Equatable, Sendable {
   public static func formattedNumber(_ usd: Double, locale: Locale = .current) -> String {
     let fractionLength = usd == 0 || abs(usd) >= 0.0095 ? 2 : 3
     return usd.formatted(.number.precision(.fractionLength(fractionLength)).locale(locale))
+  }
+
+  private static func recordedUSD(of records: [PortkeyRecord]) -> Double {
+    records.reduce(0) { $0 + ($1.recordedCostUSD ?? 0) }
   }
 
   private static func usd(of records: [PortkeyRecord]) -> Double {

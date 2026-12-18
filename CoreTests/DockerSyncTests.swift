@@ -117,7 +117,7 @@ private func install(_ source: URL, at destination: URL) throws {
       since: copilotCycleStart, now: utcDate("2026-11-06T00:00:00Z"),
       containers: containers, paths: .init(
         pi: host ? pi : missing, openCode: host ? openCode : missing, omp: host ? omp : missing,
-        copilot: host ? cli : missing, prices: missingPriceURL
+        copilot: host ? cli : missing, prices: missingPriceURL, portkeyPrices: missingPriceURL
       )
     )
   }
@@ -128,6 +128,8 @@ private func install(_ source: URL, at destination: URL) throws {
     #expect(combined.copilotTokens == TokenUsage(input: 120, cachedInput: 0, cacheWrite: 10, output: 20))
     #expect(combined.previousPortkey.tokens == baseline.previousPortkey.tokens)
     #expect(combined.previousPortkey.tokens.output > 0)
+    #expect(combined.previousPortkey.estimatedCount > 0)
+    #expect(combined.previousPortkey.recordedUSD != combined.previousPortkey.totalUSD)
     #expect(combined.byCategory == baseline.byCategory)
     #expect(combined.previousPortkey.requestCount == baseline.previousPortkey.requestCount)
     #expect(abs(combined.previousPortkey.totalUSD - baseline.previousPortkey.totalUSD) < 1e-8)

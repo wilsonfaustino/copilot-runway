@@ -482,7 +482,7 @@ struct DashboardView: View {
         if absence != nil, budget != nil {
           Text("\(PortkeySpend.formatted(spend.totalUSD)) spent across \(PortkeyText.requests(spend.requestCount)).")
         }
-        Text(PortkeyText.costSourceNote)
+        Text(PortkeyText.costSourceNote(spend))
         if let note = spend.unpricedNote { Text(note).foregroundStyle(Theme.accent(.short)) }
       }
       .font(.system(size: 12.5))

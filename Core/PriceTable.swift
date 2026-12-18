@@ -26,6 +26,16 @@ public struct ModelPrice: Codable, Equatable, Sendable {
     self.longContext = longContext
   }
 
+  func usd(for tokens: TokenUsage) -> Double {
+    let rates = self.rates(promptTokens: tokens.promptTokens)
+    return (
+      Double(tokens.input) * rates.input
+        + Double(tokens.cachedInput) * rates.cachedInput
+        + Double(tokens.cacheWrite) * rates.cacheWrite
+        + Double(tokens.output) * rates.output
+    ) / 1_000_000
+  }
+
   // Long context rates apply to the whole request when its prompt tokens exceed the threshold.
   public func rates(promptTokens: Int) -> TokenRates {
     if let longContextThreshold, let longContext, promptTokens > longContextThreshold { return longContext }
@@ -219,7 +229,11 @@ public enum PriceTable {
 
   // Entries in the override replace bundled entries with the same model id.
   public static func load(overrideURL: URL = overrideURL) throws -> [String: ModelPrice] {
-    guard FileManager.default.fileExists(atPath: overrideURL.path) else { return bundled }
+    try bundled.merging(overrides(at: overrideURL)) { _, overridePrice in overridePrice }
+  }
+
+  static func overrides(at overrideURL: URL) throws -> [String: ModelPrice] {
+    guard FileManager.default.fileExists(atPath: overrideURL.path) else { return [:] }
     guard
       let overrideData = try? Data(contentsOf: overrideURL),
       let overridePrices = try? JSONDecoder().decode([String: ModelPrice].self, from: overrideData)
@@ -231,6 +245,6 @@ public enum PriceTable {
         }
       }
     }
-    return bundled.merging(overridePrices) { _, overridePrice in overridePrice }
+    return overridePrices
   }
 }

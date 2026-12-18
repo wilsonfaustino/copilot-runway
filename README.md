@@ -182,9 +182,12 @@ and the Portkey budget, and the gauge draws them in two tones. Copy summary stay
   one insight sentence. With Copilot, the cycle is the Copilot cycle. Without Copilot, see "Without Copilot".
 - The Portkey tab shows the spend, the requests, the cost per 1,000 priced requests, a model by
   agent table and agent share bars.
-- The cost is the cost each agent stores in its session files. The app makes no call to Portkey.
-  A message without a stored cost, or with tokens and a cost of 0, counts as a request and adds
-  $0.00. A note under the amounts gives the number of these requests.
+- Runway estimates spend from local token counts and known rates. The Portkey tab compares
+  those estimates with the totals recorded by each agent and flags differences by model.
+  A request with no matching rate keeps its recorded cost. If neither source supplies a cost,
+  the request still counts and a note shows how many requests the total excludes.
+- Runway makes no call to Portkey. These estimates can differ from your bill. To use the original
+  amounts, turn on **Use only costs recorded by agents** in Settings > Sources.
 - Set a monthly Portkey budget in Settings to see the dollars left, the days of runway and the
   health color, with the Copilot rules. With Copilot, the budget resets with the Copilot cycle, so when
   the money reaches the reset, the text says "lasts the cycle" instead of a day count. Without Copilot,
@@ -196,6 +199,29 @@ and the Portkey budget, and the gauge draws them in two tones. Copy summary stay
   with the dollar budget in place of credits.
 - With Copilot, the Portkey budget is part of the combined gauge, and the menu bar and "Copy summary"
   stay Copilot-only. Without Copilot, Portkey drives the menu bar (see "Without Copilot").
+
+#### Portkey rates
+
+Runway includes standard prices for Fireworks DeepSeek V4.1 Flash 1017 and 1214, Fireworks
+GLM 5.3 Flash and Amazon Bedrock global Ergo 1.0. [Rate sources](Core/README.md#portkey-recorded-and-estimated-costs)
+are listed in the Core documentation. Each refresh applies the current rates to the current and
+previous cycles, including dev containers. Session files stay unchanged.
+
+To add a model or use a negotiated rate, create `~/.config/copilot-runway/portkey-prices.json`.
+Use USD per million tokens and the same fields as the Copilot price file. A full Portkey model ID
+matches one integration. Omit the `@integration/` prefix to match that upstream path across integrations.
+
+```json
+{
+  "@example/accounts/fireworks/models/deepseek-v4p1-flash-1214": {
+    "standard": { "input": 0.15, "cachedInput": 0.003, "cacheWrite": 0, "output": 0.6 }
+  }
+}
+```
+
+OpenCode 2.6 supports native Portkey discovery with `experimental.portkey`. The gateway catalog
+provides model IDs. Check the inferred rates against your route before relying on them. The
+setup prompt in Settings > Sources helps configure missing agent prices.
 
 ### Without Copilot
 

@@ -53,9 +53,13 @@ public struct SessionCredits: Sendable {
     openCodeDirectory: URL = OpenCodeSessionParser.dataDirectory,
     ompDirectory: URL = PiSessionParser.ompSessionsDirectory,
     copilotDirectory: URL = CopilotSessionParser.sessionStateDirectory,
-    priceURL: URL = PriceTable.overrideURL
+    priceURL: URL = PriceTable.overrideURL,
+    portkeyPriceURL: URL? = PortkeyPricing.overrideURL
   ) -> SessionCredits {
-    let paths = Paths(pi: piDirectory, openCode: openCodeDirectory, omp: ompDirectory, copilot: copilotDirectory, prices: priceURL)
+    let paths = Paths(
+      pi: piDirectory, openCode: openCodeDirectory, omp: ompDirectory, copilot: copilotDirectory,
+      prices: priceURL, portkeyPrices: portkeyPriceURL
+    )
     return load(since: cycleStart, now: now, containers: [], paths: paths)
   }
 
@@ -65,13 +69,15 @@ public struct SessionCredits: Sendable {
     var omp = PiSessionParser.ompSessionsDirectory
     var copilot = CopilotSessionParser.sessionStateDirectory
     var prices = PriceTable.overrideURL
+    var portkeyPrices: URL? = PortkeyPricing.overrideURL
   }
 
   public static func load(
     since cycleStart: Date, now: Date, containers: [ContainerUsage],
+    portkeyPriceURL: URL? = PortkeyPricing.overrideURL,
     environment: @escaping (String, SessionCredits) -> Void
   ) -> SessionCredits {
-    load(since: cycleStart, now: now, containers: containers, paths: Paths(), environment: environment)
+    load(since: cycleStart, now: now, containers: containers, paths: Paths(portkeyPrices: portkeyPriceURL), environment: environment)
   }
 
   static func load(
@@ -122,6 +128,15 @@ public struct SessionCredits: Sendable {
       seen.openCode.removeAll()
       warnings.append("Cannot read OpenCode sessions.")
     }
+    // Reprice once after parsing and deduplication, before any environment, cycle or project totals.
+    let pricing: PortkeyPricing?
+    do {
+      pricing = try paths.portkeyPrices.map { try PortkeyPricing.load(overrideURL: $0) }
+    } catch {
+      pricing = .bundled
+      warnings.append("portkey-prices.json is invalid. Using bundled Portkey prices.")
+    }
+    if let pricing { portkeyRecords = portkeyRecords.map(pricing.apply) }
     // An ancestor can have no usage in the cycle, so the parent ids are read apart from the turns.
     let openCodeParents = (try? OpenCodeSessionParser.parentSessions(inDirectory: paths.openCode)) ?? [:]
     var combined = SessionData(turns: turns, portkey: portkeyRecords, parents: openCodeParents)
@@ -129,7 +144,8 @@ public struct SessionCredits: Sendable {
       environment?("host", combined.credits(prices: prices, cycleStart: cycleStart, now: now))
     }
     for container in containers {
-      let sessions = container.sessions(since: previousCycleStart, split: cycleStart, seen: &seen)
+      var sessions = container.sessions(since: previousCycleStart, split: cycleStart, seen: &seen)
+      if let pricing { sessions.portkey = sessions.portkey.map(pricing.apply) }
       environment?(container.id, sessions.credits(prices: prices, cycleStart: cycleStart, now: now))
       combined.append(sessions)
     }

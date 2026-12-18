@@ -19,7 +19,9 @@ private func makeRoot(copying sources: [URL]) throws -> URL {
 }
 
 // The Copilot fixtures of Pi, omp and OpenCode, plus the Portkey fixtures in portkeyFolder when withPortkey is true.
-private func loadFixtureSessionCredits(withPortkey: Bool, portkeyFolder: String = "portkey") throws -> SessionCredits {
+private func loadFixtureSessionCredits(
+  withPortkey: Bool, portkeyFolder: String = "portkey", portkeyPriceURL: URL? = nil
+) throws -> SessionCredits {
   let piRoot = try makeRoot(
     copying: [fixturesDirectory.appending(path: "pi/sessions")] + (withPortkey ? [fixturesDirectory.appending(path: "\(portkeyFolder)/pi")] : [])
   )
@@ -45,7 +47,7 @@ private func loadFixtureSessionCredits(withPortkey: Bool, portkeyFolder: String 
     openCodeDirectory: openCodeDirectory,
     ompDirectory: ompRoot,
     copilotDirectory: fixturesDirectory.appending(path: "missing"),
-    priceURL: missingPriceURL
+    priceURL: missingPriceURL, portkeyPriceURL: portkeyPriceURL
   )
 }
 
@@ -194,4 +196,42 @@ private func expectUSD(_ actual: Double, _ expected: Double, sourceLocation: Sou
   #expect(PortkeySpend(records: [priced]).unpricedNote == nil)
   #expect(PortkeySpend(records: [priced, unpriced]).unpricedNote == "1 request has no price, so the total misses it.")
   #expect(PortkeySpend(records: [unpriced, unpriced]).unpricedNote == "2 requests have no price, so the total misses them.")
+}
+
+@Test func portkeyRepricesBothCyclesAndAllBreakdownsWithoutChangingAgentCosts() throws {
+  let credits = try loadFixtureSessionCredits(withPortkey: true, portkeyPriceURL: missingPriceURL)
+  let spend = credits.portkey
+  // Six DeepSeek requests, one GLM request, and a GLM request with one tenth as many tokens.
+  let total = 6 * 0.00054 + 0.00025 + 0.000025
+  expectUSD(spend.recordedUSD, 0.035)
+  expectUSD(spend.totalUSD, total)
+  #expect(spend.estimatedCount == 8)
+  #expect(spend.mismatchCount == 6)
+  #expect(spend.backfilledCount == 2)
+  #expect(spend.unpricedCount == 0)
+  expectUSD(credits.previousPortkey.recordedUSD, 0.5)
+  expectUSD(credits.previousPortkey.totalUSD, 0.00054)
+  expectUSD(credits.portkeyByProject.reduce(0) { $0 + $1.credits }, total)
+  expectUSD(credits.portkeySessions.reduce(0) { $0 + $1.usd }, total)
+  expectUSD(CombinedTaskSpend.breakdown(copilot: [], portkeyRecords: spend.records).shareTotal, total)
+  let cell = try #require(spend.cell(model: deepSeekModel, source: .opencode))
+  expectUSD(cell.recordedUSD, 0.01)
+  expectUSD(cell.usd, 0.00108)
+  #expect(cell.backfilledCount == 1)
+  #expect(cell.mismatchCount == 1)
+  #expect(PortkeySetupPrompt.unpricedModels(in: spend.records)[.opencode] == [deepSeekModel])
+}
+
+@Test func invalidPortkeyOverrideUsesBundledRatesAndKeepsCopilotSeparate() throws {
+  let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: url) }
+  try Data(#"{"model":{"standard":{"input":-1,"cachedInput":0,"cacheWrite":0,"output":3}}}"#.utf8).write(to: url)
+  let credits = try loadFixtureSessionCredits(withPortkey: true, portkeyFolder: "portkey-zero-cost", portkeyPriceURL: url)
+  #expect(credits.warning?.contains("portkey-prices.json") == true)
+  #expect(credits.portkey.backfilledCount == 3)
+  #expect(credits.portkey.estimatedCount == 4)
+  #expect(credits.portkey.unpricedCount == 0)
+  #expect(credits.portkey.records.first { $0.tokens == .zero }?.costUSD == 0)
+  let original = try loadFixtureSessionCredits(withPortkey: true, portkeyFolder: "portkey-zero-cost")
+  #expect(original.byModel == credits.byModel)
 }

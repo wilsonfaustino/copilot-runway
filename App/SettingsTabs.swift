@@ -343,6 +343,7 @@ private struct DaysOffCalendar: View {
 
 struct SettingsSourcesTab: View {
   let usageStore: UsageStore
+  @AppStorage(UsageStore.useAgentCostsKey) private var useAgentCosts = false
   @AppStorage(UsageStore.portkeyBudgetKey) private var portkeyBudgetUSD: Double?
   @State private var organizationText = ""
   @State private var portkeyBudgetText = ""
@@ -393,13 +394,19 @@ struct SettingsSourcesTab: View {
       }
       SettingsDivider()
       SettingsRow(label: "Portkey prices") {
+        Toggle("Use only costs recorded by agents", isOn: $useAgentCosts)
+          .onChange(of: useAgentCosts) { usageStore.refreshContainers() }
+          #if DEBUG
+          .disabled(DemoLaunch.isActive)
+          #endif
+        SettingsCaption("By default, Runway recalculates past and new requests with known local rates. Session files stay unchanged.")
         PortkeySetupPromptButton(records: usageStore.portkeySpend.records)
-        SettingsCaption("Paste it into Pi, OpenCode or omp. The agent asks you for each model price and adds it to its config, so new Portkey requests get a cost.")
+        SettingsCaption("Paste into Pi, OpenCode or omp to set prices for future requests.")
         SettingsCaption(PortkeySetupPrompt.disclaimer)
       }
       SettingsDivider()
       SettingsRow(label: "Price overrides") {
-        Text(priceOverridePath)
+        Text(priceOverridePath + "\n" + (PortkeyPricing.overrideURL.path as NSString).abbreviatingWithTildeInPath)
           .font(.system(size: 11, design: .monospaced))
           .foregroundStyle(.secondary)
           .textSelection(.enabled)
