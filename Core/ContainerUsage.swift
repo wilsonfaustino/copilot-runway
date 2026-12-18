@@ -7,7 +7,10 @@ struct ContainerRecord: Codable, Sendable {
   let portkey: Bool
   let cost: Double?
   let credits: Double?
-  let input, output, read, write: Int
+  let input: Int
+  let output: Int
+  let read: Int
+  let write: Int
 
   var timestamp: Date { Date(timeIntervalSince1970: ms / 1000) }
 }
@@ -28,17 +31,34 @@ struct ContainerTurn: Codable, Sendable {
 struct ContainerFile: Codable, Sendable {
   let source: SessionSource
   var turns: [ContainerTurn]
-  let parents: [String: String]
+  var parents: [String: String]
 }
 
 // A file is the unit of replacement. A resumed session can change its last turn.
 struct ContainerCache: Codable, Sendable {
   var files: [String: ContainerFile] = [:]
+  var containerID: String?
   var checkpoint: Int64 = 0
   var project: String?
   var lastSync: Date?
   var lastFullSync: Date?
   var cycle: Date?
+
+  // A replacement database can use the same path after a rebuild. Keep older messages
+  // that no longer exist on disk, but prefer the latest version of every repeated ID.
+  mutating func merge(_ updates: [String: ContainerFile]) {
+    files.merge(updates) { previous, current in
+      guard previous.source == .opencode, current.source == .opencode else { return current }
+      let received = Set(current.turns.flatMap { $0.records.compactMap(\.id) })
+      var merged = current
+      merged.parents.merge(previous.parents) { latest, _ in latest }
+      for var turn in previous.turns {
+        turn.records.removeAll { record in record.id.map(received.contains) ?? true }
+        if !turn.records.isEmpty { merged.turns.append(turn) }
+      }
+      return merged
+    }
+  }
 
   mutating func trim(since start: Date) {
     for key in Array(files.keys) {

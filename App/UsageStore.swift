@@ -31,6 +31,7 @@ final class UsageStore {
   private(set) var selectedContainers = UserDefaults.standard.dictionary(forKey: "selectedContainers") as? [String: String] ?? [:]
   private(set) var syncingContainers = false
   @ObservationIgnored private var pendingContainerRefresh = false
+  @ObservationIgnored private var dockerRequest: DockerRefresh?
   var modelCredits: [ModelCredits] { sessionCredits.byModel }
   var categoryCredits: [CategoryCredits] { sessionCredits.byCategory }
   var modelCategoryCredits: [ModelCategoryCredits] { sessionCredits.byModelAndCategory }
@@ -89,7 +90,11 @@ final class UsageStore {
       organization = DemoScenario.organization
       dockerEnabled = false
       selectedContainers = [:]
+    } else {
+      clearUnselectedContainers()
     }
+    #else
+    clearUnselectedContainers()
     #endif
     portkeyBudgetUSD = savedPortkeyBudgetUSD()
     pollingTask = Task { [weak self] in
@@ -255,7 +260,7 @@ final class UsageStore {
     // outage with no good response yet, session credits wait.
     guard let usage else {
       if dockerEnabled || pendingContainerRefresh {
-        _ = await loadSessionCredits(since: Runway.cycleStart(resetDate: PortkeyOnly.resetDate(now: .now)))
+        _ = await loadSessionCredits(since: nil)
       }
       return
     }
@@ -275,12 +280,26 @@ final class UsageStore {
       selectedContainers = [:]
       UserDefaults.standard.removeObject(forKey: "selectedContainers")
     }
-    refreshContainers()
+    selectionChanged()
   }
 
   func selectContainer(_ environment: DockerEnvironment, selected: Bool) {
     selectedContainers[environment.id] = selected ? environment.name : nil
     UserDefaults.standard.set(selectedContainers, forKey: "selectedContainers")
+    selectionChanged()
+  }
+
+  private func clearUnselectedContainers() {
+    dockerIssue = DockerSync.clearUnselected(keeping: dockerEnabled ? Set(selectedContainers.keys) : [])
+  }
+
+  private func selectionChanged() {
+    dockerRequest?.cancel()
+    clearUnselectedContainers()
+    if !dockerEnabled {
+      dockerEnvironments = []
+      environmentCredits = [:]
+    }
     refreshContainers()
   }
 
@@ -290,9 +309,9 @@ final class UsageStore {
     guard !isRefreshing else { return }
     isRefreshing = true
     Task {
-      let reset = cycleResetDate ?? PortkeyOnly.resetDate(now: .now)
-      let credits = await loadSessionCredits(since: Runway.cycleStart(resetDate: reset))
-      if let absence = absenceTracker.absence {
+      let reset = cycleResetDate
+      let credits = await loadSessionCredits(since: reset.map { Runway.cycleStart(resetDate: $0) })
+      if let absence = absenceTracker.absence, let reset {
         refreshWithoutCopilot(absence: absence, sessionCredits: credits, resetDate: reset)
       } else if usage != nil {
         apply(credits)
@@ -302,25 +321,39 @@ final class UsageStore {
     }
   }
 
-  private func loadSessionCredits(since cycleStart: Date) async -> SessionCredits {
-    let enabled = dockerEnabled
-    let selection = selectedContainers
-    let sync = enabled || pendingContainerRefresh
-    pendingContainerRefresh = false
-    syncingContainers = sync
-    defer { syncingContainers = false }
-    let result = await Task.detached(priority: .utility) {
-      let docker = sync ? await DockerSync.refresh(enabled: enabled, selected: selection, cycle: cycleStart) : DockerSync()
-      var environments: [String: SessionCredits] = [:]
-      let credits = SessionCredits.load(since: cycleStart, now: .now, containers: docker.usage) { id, value in
-        environments[id] = value
-      }
-      return (containers: docker.environments, issue: docker.issue, environments: environments, credits: credits)
-    }.value
-    dockerEnvironments = result.containers
-    dockerIssue = result.issue
-    environmentCredits = result.environments
-    return result.credits
+  private func loadSessionCredits(since cycleStart: Date?) async -> SessionCredits {
+    defer {
+      syncingContainers = false
+      dockerRequest = nil
+    }
+    // A preference change invalidates an in-flight result. Only publish the latest selection.
+    while true {
+      let enabled = dockerEnabled
+      let selection = selectedContainers
+      let sync = enabled || pendingContainerRefresh
+      pendingContainerRefresh = false
+      syncingContainers = sync
+      let request = DockerRefresh()
+      dockerRequest = request
+      let result = await Task.detached(priority: .utility) {
+        let docker = sync
+          ? await DockerSync.refresh(enabled: enabled, selected: selection, cycle: cycleStart, request: request)
+          : DockerSync()
+        var environments: [String: SessionCredits] = [:]
+        var credits = SessionCredits.empty
+        if let cycleStart, !request.isCancelled {
+          credits = SessionCredits.load(since: cycleStart, now: .now, containers: docker.usage) { id, value in
+            environments[id] = value
+          }
+        }
+        return (containers: docker.environments, issue: docker.issue, environments: environments, credits: credits)
+      }.value
+      if request.isCancelled { continue }
+      dockerEnvironments = result.containers
+      dockerIssue = result.issue
+      environmentCredits = result.environments
+      return result.credits
+    }
   }
 
   private func apply(_ sessionCredits: SessionCredits) {

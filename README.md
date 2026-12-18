@@ -235,16 +235,18 @@ use for your own accounts. Tracking is off by default.
   The container needs Python 3.8 or newer with SQLite support. No image or repository edits
   are required.
 - Every five minutes, on wake and on refresh, Runway uses `docker exec` to read OpenCode 2,
-  Pi, omp and Copilot CLI usage from the default container user's home. Sessions under
-  another user or custom data directory are outside this scan. IDE chat and Codex sessions
-  are outside its scope.
+  Pi, omp and Copilot CLI usage. Runway uses the home directory of the devcontainer's
+  `remoteUser` when the image declares one in `devcontainer.metadata`. Otherwise it uses
+  the default container user's home. Custom data directories, IDE chat and Codex sessions
+  are outside this scan.
 - In the Dashboard, use **Breakdowns** to see all environments, this Mac, or a selected
   container. The filter covers token counts and breakdowns by model, task, agent, project
   and session. Budgets, charts, notifications and shared summaries keep their overall scope.
   When the same request ID is present in multiple places, the Mac takes priority, followed
-  by selected containers in name order. Records without an ID can count more than once.
+  by selected containers in name order. For shared session logs without request IDs,
+  Runway matches the session ID and line number. Records with neither ID can count twice.
 - Runway never starts a stopped container. Settings shows the last successful sync and any
-  errors. The last saved usage still counts while the container is unavailable. Deselect
+  errors. Saved usage still counts while the container is stopped or after a rebuild. Deselect
   it to remove its cache or turn tracking off to clear all selections and caches.
 
 ### Task categories

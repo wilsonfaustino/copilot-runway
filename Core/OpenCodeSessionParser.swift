@@ -104,7 +104,7 @@ public enum OpenCodeSessionParser {
     inDirectory directory: URL = dataDirectory,
     since cycleStart: Date,
     splitAt: Date? = nil,
-    onMessage: (String) -> Void = { _ in }
+    onMessage: ((String) -> Void)? = nil
   ) throws -> (turns: [Turn], portkeyRecords: [PortkeyRecord]) {
     var turns: [Turn] = []
     var portkeyRecords: [PortkeyRecord] = []
@@ -127,7 +127,7 @@ public enum OpenCodeSessionParser {
     inDatabaseAt databaseURL: URL,
     since cycleStart: Date,
     splitAt: Date? = nil,
-    onMessage: (String) -> Void = { _ in }
+    onMessage: ((String) -> Void)? = nil
   ) throws -> (turns: [Turn], portkeyRecords: [PortkeyRecord]) {
     let database = try openDatabase(at: databaseURL)
     defer { sqlite3_close(database) }
@@ -165,7 +165,7 @@ public enum OpenCodeSessionParser {
       if type == "assistant", let provider = text(statement, 5), PortkeyRecord.isPortkey(provider: provider),
         let model = text(statement, 6)
       {
-        onMessage(messageId)
+        onMessage?(messageId)
         let storedCostUSD = sqlite3_column_type(statement, 15) == SQLITE_NULL ? nil : sqlite3_column_double(statement, 15)
         let rowTokens = tokens(statement, firstColumn: 7)
         let costUSD = PortkeyRecord.costUSD(stored: storedCostUSD, tokenCount: rowTokens.promptTokens + rowTokens.output)
@@ -175,7 +175,7 @@ public enum OpenCodeSessionParser {
         turn.agent = turn.agent ?? text(statement, 4)
         turn.toolCalls += toolCallsByMessageId[messageId] ?? []
         if text(statement, 5) == copilotProvider, let model = text(statement, 6) {
-          onMessage(messageId)
+          onMessage?(messageId)
           turn.records.append(UsageRecord(model: model, timestamp: timestamp, tokens: tokens(statement, firstColumn: 7)))
         }
       }

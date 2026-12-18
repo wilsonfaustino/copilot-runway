@@ -24,21 +24,32 @@ directly with Python in isolated mode. Compose project, service and replica iden
 selection across rebuilds. Other containers use the devcontainer folder and config labels
 when available, or the container ID. Selections are scoped to the socket.
 
-The collector reads the paths below under the container user's home. It uses the Swift
+The last `remoteUser` in the `devcontainer.metadata` label selects the user for `docker exec`.
+The collector looks up that user's home by effective UID because the image can set `HOME`
+to another account. Without this label it uses the default user's home. It uses the Swift
 OpenCode SQL projections, including the separate tool parts table. It sends usage and
 billing fields, model and session IDs, project names, parent relationships and the signals
 needed for task classification. File hashes support the repeated-edit rule and a boolean
 represents review commands. The app prices and categorizes the results with the same
 code as Mac sessions. Response IDs (Pi and omp), usage IDs (Copilot) and message IDs
-(OpenCode) are deduplicated before aggregation.
+(OpenCode) are deduplicated before aggregation. For JSONL entries missing a request ID,
+both parsers use the session ID and nonempty line number to match shared logs.
 
 Each selected environment has a JSON snapshot under
-`~/Library/Application Support/CopilotRunway/Containers/`. Changed session files and
-databases replace their entries in full. The collector checks modification and change
-times, including the SQLite WAL, with a two-second overlap. A daily scan and a scan
-when the cycle rolls over reread all eligible sources. Failed reads keep the last good
-data and leave the checkpoint unchanged. Only the current and previous billing cycles
-contribute to the report.
+`~/Library/Application Support/CopilotRunway/Containers/`. Changed JSONL files replace
+their entries. For OpenCode, each new snapshot updates matching messages by ID and
+retains earlier messages across database replacements. Only the current and previous
+billing cycles contribute to the report. When the cycle is unknown, discovery can run
+without modifying selected snapshots.
+
+The collector checks modification and change times, including SQLite WAL writes. The
+checkpoint uses the earlier of the Mac and container start times with a two-second overlap.
+Daily scans, cycle changes and container replacements reread all eligible sources. Partial
+reads report a warning and leave the checkpoint unchanged. Deselecting an environment
+cancels pending writes and removes its snapshot. Startup retries any unfinished cleanup.
+
+The Sonar workflow runs the bundled collector tests with Python coverage enabled and
+imports both the Swift and Python coverage reports. Containers need only the standard library.
 
 ### Pi (`PiSessionParser`)
 

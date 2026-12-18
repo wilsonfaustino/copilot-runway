@@ -72,7 +72,9 @@ public enum CopilotSessionParser {
     // The toolCallId of each tool call in turns, in the same order, so fileEdits can fill in apply_patch paths.
     var toolCallIds: [[String?]] = []
     var editedPathsByToolCallId: [String: [String]] = [:]
+    var lineNumber = 0
     let hasLines = JSONLLines.forEach(in: fileData) { line in
+      lineNumber += 1
       guard let header = try? decoder.decode(EventHeader.self, from: line) else { return }
       decodedLineCount += 1
       switch header.type {
@@ -83,7 +85,9 @@ public enum CopilotSessionParser {
       case "session.usage_record":
         guard let timestamp = timestampParser.date(from: header.timestamp),
           let usage = try? decoder.decode(Event<UsageData>.self, from: line).data.usage,
-          let record = record(from: usage, timestamp: timestamp, since: cycleStart, seenUsageIds: &seenUsageIds)
+          let record = record(
+            from: usage, timestamp: timestamp, since: cycleStart, seenUsageIds: &seenUsageIds,
+            id: JSONLLines.requestID(usage.accounting?.usageId, session: sessionId, line: lineNumber))
         else { return }
         if turns.isEmpty {
           turns.append(Turn(timestamp: timestamp, source: source))
@@ -127,14 +131,16 @@ public enum CopilotSessionParser {
     }
   }
 
-  private static func record(from usage: Usage, timestamp: Date, since cycleStart: Date, seenUsageIds: inout Set<String>) -> UsageRecord? {
+  private static func record(
+    from usage: Usage, timestamp: Date, since cycleStart: Date, seenUsageIds: inout Set<String>, id: String?
+  ) -> UsageRecord? {
     guard
       usage.provider?.id == copilotProvider,
       usage.isByok == false,
       let model = usage.model,
       timestamp >= cycleStart
     else { return nil }
-    if let usageId = usage.accounting?.usageId {
+    if let usageId = id {
       guard seenUsageIds.insert(usageId).inserted else { return nil }
     }
     let cacheRead = usage.cacheReadTokens ?? 0

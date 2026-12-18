@@ -53,14 +53,35 @@ public struct SessionCredits: Sendable {
     openCodeDirectory: URL = OpenCodeSessionParser.dataDirectory,
     ompDirectory: URL = PiSessionParser.ompSessionsDirectory,
     copilotDirectory: URL = CopilotSessionParser.sessionStateDirectory,
-    priceURL: URL = PriceTable.overrideURL,
-    containers: [ContainerUsage] = [],
+    priceURL: URL = PriceTable.overrideURL
+  ) -> SessionCredits {
+    let paths = Paths(pi: piDirectory, openCode: openCodeDirectory, omp: ompDirectory, copilot: copilotDirectory, prices: priceURL)
+    return load(since: cycleStart, now: now, containers: [], paths: paths)
+  }
+
+  struct Paths {
+    var pi = PiSessionParser.sessionsDirectory
+    var openCode = OpenCodeSessionParser.dataDirectory
+    var omp = PiSessionParser.ompSessionsDirectory
+    var copilot = CopilotSessionParser.sessionStateDirectory
+    var prices = PriceTable.overrideURL
+  }
+
+  public static func load(
+    since cycleStart: Date, now: Date, containers: [ContainerUsage],
+    environment: @escaping (String, SessionCredits) -> Void
+  ) -> SessionCredits {
+    load(since: cycleStart, now: now, containers: containers, paths: Paths(), environment: environment)
+  }
+
+  static func load(
+    since cycleStart: Date, now: Date, containers: [ContainerUsage], paths: Paths,
     environment: ((String, SessionCredits) -> Void)? = nil
   ) -> SessionCredits {
     var warnings: [String] = []
     let prices: [String: ModelPrice]
     do {
-      prices = try PriceTable.load(overrideURL: priceURL)
+      prices = try PriceTable.load(overrideURL: paths.prices)
     } catch {
       prices = PriceTable.bundled
       warnings.append("prices.json is invalid. Using bundled prices.")
@@ -71,7 +92,7 @@ public struct SessionCredits: Sendable {
     var seen = SessionIDs()
     var portkeyRecords: [PortkeyRecord] = []
     let piTurns = PiSessionParser.turns(
-      inDirectory: piDirectory, source: .pi, since: previousCycleStart, splitAt: cycleStart, seenResponseIds: &seen.pi,
+      inDirectory: paths.pi, source: .pi, since: previousCycleStart, splitAt: cycleStart, seenResponseIds: &seen.pi,
       portkeyRecords: &portkeyRecords
     )
     var turns = piTurns.turns
@@ -79,20 +100,20 @@ public struct SessionCredits: Sendable {
       warnings.append("Cannot read some Pi sessions.")
     }
     let ompTurns = PiSessionParser.turns(
-      inDirectory: ompDirectory, source: .omp, since: previousCycleStart, splitAt: cycleStart, seenResponseIds: &seen.pi,
+      inDirectory: paths.omp, source: .omp, since: previousCycleStart, splitAt: cycleStart, seenResponseIds: &seen.pi,
       portkeyRecords: &portkeyRecords
     )
     turns += ompTurns.turns
     if ompTurns.hasUndecodableFile {
       warnings.append("Cannot read some omp sessions.")
     }
-    let copilotTurns = CopilotSessionParser.turns(inDirectory: copilotDirectory, since: previousCycleStart, seenUsageIds: &seen.copilot)
+    let copilotTurns = CopilotSessionParser.turns(inDirectory: paths.copilot, since: previousCycleStart, seenUsageIds: &seen.copilot)
     turns += copilotTurns.turns
     if copilotTurns.hasUndecodableFile {
       warnings.append("Cannot read some Copilot sessions.")
     }
     do {
-      let openCodeRead = try OpenCodeSessionParser.read(inDirectory: openCodeDirectory, since: previousCycleStart, splitAt: cycleStart) { id in
+      let openCodeRead = try OpenCodeSessionParser.read(inDirectory: paths.openCode, since: previousCycleStart, splitAt: cycleStart) { id in
         if !containers.isEmpty { seen.openCode.insert(id) }
       }
       turns += openCodeRead.turns
@@ -102,7 +123,7 @@ public struct SessionCredits: Sendable {
       warnings.append("Cannot read OpenCode sessions.")
     }
     // An ancestor can have no usage in the cycle, so the parent ids are read apart from the turns.
-    let openCodeParents = (try? OpenCodeSessionParser.parentSessions(inDirectory: openCodeDirectory)) ?? [:]
+    let openCodeParents = (try? OpenCodeSessionParser.parentSessions(inDirectory: paths.openCode)) ?? [:]
     var combined = SessionData(turns: turns, portkey: portkeyRecords, parents: openCodeParents)
     if !containers.isEmpty {
       environment?("host", combined.credits(prices: prices, cycleStart: cycleStart, now: now))

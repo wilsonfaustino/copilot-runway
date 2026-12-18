@@ -573,6 +573,7 @@ struct SettingsContainersTab: View {
         SettingsRow(label: "Containers") {
           HStack {
             Button("Refresh") { usageStore.refreshContainers() }
+              .disabled(usageStore.syncingContainers)
               .controlSize(.small)
             if usageStore.syncingContainers {
               ProgressView().controlSize(.small)
@@ -596,7 +597,6 @@ struct SettingsContainersTab: View {
       }
     }
     .toggleStyle(.checkbox)
-    .disabled(usageStore.syncingContainers)
     #if DEBUG
     .disabled(DemoLaunch.isActive)
     #endif
