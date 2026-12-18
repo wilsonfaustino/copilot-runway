@@ -344,10 +344,12 @@ h2 { font-size: clamp(36px, 4vw, 60px); line-height: 1.05; letter-spacing: -.041
 #privacy .wrap, .install { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gutter); }
 #privacy h2 { max-width: 15ch; }
 #privacy .btn { margin-top: 32px; width: fit-content; }
-.faq div { border-bottom: 1px solid var(--line); padding-bottom: 26px; }
-.faq div + div { padding-top: 26px; }
+.faq div { border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+.faq div + div { padding-top: 20px; }
 .faq dt { font-size: var(--t-lead); font-weight: 500; letter-spacing: -.025em; }
 .faq dd { margin-top: 9px; color: #bdc7d6; line-height: 1.65; }
+.faq a { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; white-space: nowrap; }
+.faq a:hover { color: var(--ink); }
 .closing .wrap { display: flex; flex-direction: column; justify-content: space-between; gap: 80px; min-height: calc(100svh - var(--nav) - 120px); }
 .install p { font-size: 17px; max-width: 46ch; }
 .install div + div p { max-width: 62ch; }
@@ -375,8 +377,10 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: an
 @media (min-width: 960px) and (max-width: 1130px) {
   .btn-row .btn { font-size: 14px; padding-inline: 14px; gap: 7px; }
   .btn-row button { min-width: 196px; }
-  .faq div { padding-bottom: 20px; }
-  .faq div + div { padding-top: 20px; }
+  .sources p { width: auto; }
+  .sources li { gap: 8px; }
+  .faq div { padding-bottom: 14px; }
+  .faq div + div { padding-top: 14px; }
 }
 @media (max-width: 959px) {
   :root { --nav: 68px; }
@@ -415,7 +419,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: an
   #runway .mo-pc__visual { height: 20svh; }
   .mo-pc__visual strong { font-size: min(17cqh, 36px); }
   .sources p { width: auto; }
-  .sources ul { flex-wrap: wrap; gap: 12px; }
+  .sources ul { display: grid; grid-template-columns: repeat(3, max-content); gap: 12px; }
   .credits { flex-wrap: wrap; gap: 0 22px; }
 }
 @media (max-width: 639px) {
@@ -446,7 +450,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: an
   .pop-head { font-size: 1em; }
   .pop-head span { font-size: .78em; }
   .sources { flex-direction: column; gap: 20px; padding-block: 28px 0; align-items: start; margin-top: 8px; }
-  .sources ul { gap: 18px 22px; justify-content: start; }
+  .sources ul { grid-template-columns: repeat(2, max-content); gap: 18px 16px; width: 100%; }
   .sources img { max-width: 20px; }
   .sources li { font-size: 15px; gap: 8px; }
   .closing { min-height: 0; }
