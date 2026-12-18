@@ -124,7 +124,7 @@ def pi_assistant(row, msg, index):
                msg.get("model"), usage, obj(usage.get("cost")).get("total"))
 
 
-def pi(path):
+def pi(path, source):
     session = folder = None
     row = turn()
     for index, entry in lines(path):
@@ -141,7 +141,7 @@ def pi(path):
             try:
                 pi_assistant(row, msg, index)
             except ValueError:
-                errors.add("pi" if ".pi" in path.parts else "omp")
+                errors.add(source)
     yield row
 
 
@@ -305,7 +305,7 @@ def collect(source, paths):
             elif source == "copilotCli":
                 rows = copilot(path)
             else:
-                rows = pi(path)
+                rows = pi(path, source)
             snapshots[digest(str(path))] = {
                 "source": source, "turns": [r for r in rows if r["records"]], "parents": parents,
             }
