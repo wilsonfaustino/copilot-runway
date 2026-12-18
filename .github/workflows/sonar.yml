@@ -16,16 +16,28 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - name: Select Xcode 27.2
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - name: Install coverage for the container collector
+        run: |
+          python3 -m venv build/docker-coverage
+          build/docker-coverage/bin/python -m pip install coverage==7.10.7
       - name: Run tests with coverage
+        env:
+          TEST_RUNNER_RUNWAY_COVERAGE_PYTHON: ${{ github.workspace }}/build/docker-coverage/bin/python
         run: |
           rm -rf build/tests.xcresult
           xcodebuild test -scheme CopilotRunway -destination 'platform=macOS' -resultBundlePath build/tests.xcresult
       - name: Convert coverage for Sonar
-        run: scripts/xccov-to-sonarqube-generic.sh build/tests.xcresult > build/coverage.xml
+        run: |
+          scripts/xccov-to-sonarqube-generic.sh build/tests.xcresult > build/coverage.xml
+          export COVERAGE_FILE="$PWD/build/.coverage"
+          build/docker-coverage/bin/python -m coverage combine build
+          build/docker-coverage/bin/python -m coverage xml -o build/python-coverage.xml
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage
-          path: build/coverage.xml
+          path: |
+            build/coverage.xml
+            build/python-coverage.xml
 
   sonar:
     needs: test

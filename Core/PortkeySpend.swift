@@ -7,6 +7,7 @@ public struct PortkeyRecord: Equatable, Sendable {
   public let source: SessionSource
   // The cost the agent stored, in USD. nil when the message has none: the record is unpriced.
   public let costUSD: Double?
+  public let tokens: TokenUsage
   // The TaskCategorizer category of the turn that holds the message, set by the parser when the turn ends.
   public internal(set) var category: TaskCategory
   // The folder and OpenCode project root of the turn that holds the message, as in Turn. Set with the category.
@@ -19,6 +20,7 @@ public struct PortkeyRecord: Equatable, Sendable {
     timestamp: Date,
     source: SessionSource,
     costUSD: Double?,
+    tokens: TokenUsage = .zero,
     category: TaskCategory = .uncategorized,
     directory: String? = nil,
     projectRoot: String? = nil,
@@ -28,6 +30,7 @@ public struct PortkeyRecord: Equatable, Sendable {
     self.timestamp = timestamp
     self.source = source
     self.costUSD = costUSD
+    self.tokens = tokens
     self.category = category
     self.directory = directory
     self.projectRoot = projectRoot
@@ -95,6 +98,7 @@ public struct PortkeyModelSourceSpend: Equatable, Sendable {
 // requests and add 0 USD.
 public struct PortkeySpend: Equatable, Sendable {
   public let records: [PortkeyRecord]
+  public let tokens: TokenUsage
   public let totalUSD: Double
   public let unpricedCount: Int
   // Highest spend first, then by id.
@@ -106,6 +110,7 @@ public struct PortkeySpend: Equatable, Sendable {
 
   public init(records: [PortkeyRecord]) {
     self.records = records
+    tokens = records.reduce(.zero) { $0 + $1.tokens }
     totalUSD = Self.usd(of: records)
     unpricedCount = records.filter { $0.costUSD == nil }.count
     let byModel = Dictionary(grouping: records, by: \.model)

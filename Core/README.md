@@ -15,6 +15,42 @@ Format reference: codeburn (MIT)
 [docs/providers/pi.md](https://github.com/getagentseal/codeburn/blob/main/docs/providers/pi.md).
 The details below are what we found on disk in October 2026.
 
+### Docker sessions
+
+`DockerSync` checks the Docker endpoint before discovery and passes the same local Unix socket
+to both `ps` and `exec`. It lists containers without inspecting their environment variables.
+Only selected running container IDs receive the bundled `container_usage.py` script, run
+directly with Python in isolated mode. Compose project, service and replica identify a
+selection across rebuilds. Other containers use the devcontainer folder and config labels
+when available, or the container ID. Selections are scoped to the socket.
+
+The last `remoteUser` in the `devcontainer.metadata` label selects the user for `docker exec`.
+The collector looks up that user's home by effective UID because the image can set `HOME`
+to another account. Without this label it uses the default user's home. It uses the Swift
+OpenCode SQL projections, including the separate tool parts table. It sends usage and
+billing fields, model and session IDs, project names, parent relationships and the signals
+needed for task classification. File hashes support the repeated-edit rule and a boolean
+represents review commands. The app prices and categorizes the results with the same
+code as Mac sessions. Response IDs (Pi and omp), usage IDs (Copilot) and message IDs
+(OpenCode) are deduplicated before aggregation. For JSONL entries missing a request ID,
+both parsers use the session ID and nonempty line number to match shared logs.
+
+Each selected environment has a JSON snapshot under
+`~/Library/Application Support/CopilotRunway/Containers/`. Changed JSONL files replace
+their entries. For OpenCode, each new snapshot updates matching messages by ID and
+retains earlier messages across database replacements. Only the current and previous
+billing cycles contribute to the report. When the cycle is unknown, discovery can run
+without modifying selected snapshots.
+
+The collector checks modification and change times, including SQLite WAL writes. The
+checkpoint uses the earlier of the Mac and container start times with a two-second overlap.
+Daily scans, cycle changes and container replacements reread all eligible sources. Partial
+reads report a warning and leave the checkpoint unchanged. Deselecting an environment
+cancels pending writes and removes its snapshot. Startup retries any unfinished cleanup.
+
+The Sonar workflow runs the bundled collector tests with Python coverage enabled and
+imports both the Swift and Python coverage reports. Containers need only the standard library.
+
 ### Pi (`PiSessionParser`)
 
 - Path: `~/.pi/agent/sessions/<encoded cwd>/<ISO timestamp>_<session id>.jsonl`, one file per session.
@@ -144,7 +180,7 @@ never count as Copilot credits. Checked on real data in November 2026.
   unpriced, because OpenCode writes `cost: 0` and Pi writes `cost.total: 0` when the agent has no price for the model.
   A message with no tokens and a cost of 0 is free, so it is priced. A Pi `usage.cost` of another shape is ignored,
   so it never drops the tokens of a Copilot message.
-- Each record has model id, timestamp, source (Pi, omp or OpenCode) and the optional cost. Prompt and answer text
+- Each record has model id, timestamp, source (Pi, omp or OpenCode), tokens and the optional cost. Prompt and answer text
   are never read.
 - Pi and omp records are unique by `responseId`, with the same set as Copilot records, so a message copied
   between `~/.pi` and `~/.omp` counts once, as Pi.

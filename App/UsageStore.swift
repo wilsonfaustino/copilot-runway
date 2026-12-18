@@ -24,6 +24,14 @@ final class UsageStore {
   private(set) var usage: QuotaUsage?
   private(set) var combinedBudget: CombinedBudget?
   private(set) var sessionCredits = SessionCredits.empty
+  private(set) var environmentCredits: [String: SessionCredits] = [:]
+  private(set) var dockerEnvironments: [DockerEnvironment] = []
+  private(set) var dockerIssue: String?
+  private(set) var dockerEnabled = UserDefaults.standard.bool(forKey: "dockerEnabled")
+  private(set) var selectedContainers = UserDefaults.standard.dictionary(forKey: "selectedContainers") as? [String: String] ?? [:]
+  private(set) var syncingContainers = false
+  @ObservationIgnored private var pendingContainerRefresh = false
+  @ObservationIgnored private var dockerRequest: DockerRefresh?
   var modelCredits: [ModelCredits] { sessionCredits.byModel }
   var categoryCredits: [CategoryCredits] { sessionCredits.byCategory }
   var modelCategoryCredits: [ModelCategoryCredits] { sessionCredits.byModelAndCategory }
@@ -78,7 +86,15 @@ final class UsageStore {
   init() {
     #if DEBUG
     // Set before the first render, so the real organization never shows in demo mode.
-    if demoScenario != nil { organization = DemoScenario.organization }
+    if demoScenario != nil {
+      organization = DemoScenario.organization
+      dockerEnabled = false
+      selectedContainers = [:]
+    } else {
+      clearUnselectedContainers()
+    }
+    #else
+    clearUnselectedContainers()
     #endif
     portkeyBudgetUSD = savedPortkeyBudgetUSD()
     pollingTask = Task { [weak self] in
@@ -205,7 +221,10 @@ final class UsageStore {
     }
     #endif
     isRefreshing = true
-    defer { isRefreshing = false }
+    defer {
+      isRefreshing = false
+      if pendingContainerRefresh { refreshContainers() }
+    }
     Task { await refreshReleaseIfDue() }
     do throws(CopilotUsageError) {
       let usageResponse = try await CopilotUsageClient.fetchCurrentUsage(previous: lastUsageResponse)
@@ -233,24 +252,108 @@ final class UsageStore {
     if let absence = absenceTracker.absence {
       let resetDate = PortkeyOnly.resetDate(now: .now)
       let cycleStart = Runway.cycleStart(resetDate: resetDate)
-      let sessionCredits = await Self.loadSessionCredits(since: cycleStart)
+      let sessionCredits = await loadSessionCredits(since: cycleStart)
       refreshWithoutCopilot(absence: absence, sessionCredits: sessionCredits, resetDate: resetDate)
       return
     }
     // With no Copilot the cycle is the UTC month. Otherwise the cycle start comes from the API, so in an
     // outage with no good response yet, session credits wait.
-    guard let usage else { return }
+    guard let usage else {
+      if dockerEnabled || pendingContainerRefresh {
+        _ = await loadSessionCredits(since: nil)
+      }
+      return
+    }
     Task { await refreshOutcomesIfDue() }
     let cycleStart = Runway.cycleStart(resetDate: usage.resetDate)
-    let sessionCredits = await Self.loadSessionCredits(since: cycleStart)
+    let sessionCredits = await loadSessionCredits(since: cycleStart)
     apply(sessionCredits)
     if let portkeyUsage = PortkeyBudget.usage(spentUSD: portkeySpend.totalUSD, budgetUSD: portkeyBudgetUSD, resetDate: usage.resetDate) {
       Task { await runwayNotifier.sendDueNotices(usage: portkeyUsage, days: runwayDays, subject: .portkey) }
     }
   }
 
-  private static func loadSessionCredits(since cycleStart: Date) async -> SessionCredits {
-    await Task.detached(priority: .utility) { SessionCredits.load(since: cycleStart, now: .now) }.value
+  func enableDocker(_ enabled: Bool) {
+    dockerEnabled = enabled
+    UserDefaults.standard.set(enabled, forKey: "dockerEnabled")
+    if !enabled {
+      selectedContainers = [:]
+      UserDefaults.standard.removeObject(forKey: "selectedContainers")
+    }
+    selectionChanged()
+  }
+
+  func selectContainer(_ environment: DockerEnvironment, selected: Bool) {
+    selectedContainers[environment.id] = selected ? environment.name : nil
+    UserDefaults.standard.set(selectedContainers, forKey: "selectedContainers")
+    selectionChanged()
+  }
+
+  private func clearUnselectedContainers() {
+    dockerIssue = DockerSync.clearUnselected(keeping: dockerEnabled ? Set(selectedContainers.keys) : [])
+  }
+
+  private func selectionChanged() {
+    dockerRequest?.cancel()
+    clearUnselectedContainers()
+    if !dockerEnabled {
+      dockerEnvironments = []
+      environmentCredits = [:]
+    }
+    refreshContainers()
+  }
+
+  // Changing the selection should not trigger another quota request or race a scheduled refresh.
+  func refreshContainers() {
+    pendingContainerRefresh = true
+    guard !isRefreshing else { return }
+    isRefreshing = true
+    Task {
+      let reset = cycleResetDate
+      let credits = await loadSessionCredits(since: reset.map { Runway.cycleStart(resetDate: $0) })
+      if let absence = absenceTracker.absence, let reset {
+        refreshWithoutCopilot(absence: absence, sessionCredits: credits, resetDate: reset)
+      } else if usage != nil {
+        apply(credits)
+      }
+      isRefreshing = false
+      if pendingContainerRefresh { refreshContainers() }
+    }
+  }
+
+  private func loadSessionCredits(since cycleStart: Date?) async -> SessionCredits {
+    defer {
+      syncingContainers = false
+      dockerRequest = nil
+    }
+    // A preference change invalidates an in-flight result. Only publish the latest selection.
+    while true {
+      let enabled = dockerEnabled
+      let selection = selectedContainers
+      let sync = enabled || pendingContainerRefresh
+      pendingContainerRefresh = false
+      syncingContainers = sync
+      let request = DockerRefresh()
+      dockerRequest = request
+      let result = await Task.detached(priority: .utility) {
+        let docker = sync
+          ? await DockerSync.refresh(enabled: enabled, selected: selection, cycle: cycleStart, request: request)
+          : DockerSync()
+        var environments: [String: SessionCredits] = [:]
+        var credits = SessionCredits.empty
+        if let cycleStart, !request.isCancelled {
+          credits = SessionCredits.load(since: cycleStart, now: .now, containers: docker.usage) { id, value in
+            environments[id] = value
+          }
+        }
+        return (containers: docker.environments, issue: docker.issue, environments: environments, credits: credits)
+      }.value
+      if request.isCancelled { continue }
+      dockerEnvironments = result.containers
+      dockerIssue = result.issue
+      environmentCredits = result.environments
+      return result.credits
+    }
   }
 
   private func apply(_ sessionCredits: SessionCredits) {

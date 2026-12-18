@@ -72,14 +72,16 @@ public enum PiSessionParser {
     var currentTurn: Turn?
     var currentTurnPortkeyRecords: [PortkeyRecord] = []
     var header: SessionHeader?
+    var lineNumber = 0
     let hasLines = JSONLLines.forEach(in: fileData) { line in
+      lineNumber += 1
       guard let entry = try? decoder.decode(Entry.self, from: line) else { return }
       decodedLineCount += 1
       // omp writes a title entry before the header, so the header is the first session entry, not the first line.
       if entry.type == "session", header == nil {
         header = try? decoder.decode(SessionHeader.self, from: line)
       }
-      guard entry.type == "message", let message = entry.message else { return }
+      guard entry.type == "message", var message = entry.message else { return }
       switch message.role {
       case "user":
         if let currentTurn {
@@ -91,6 +93,7 @@ public enum PiSessionParser {
       case "assistant":
         var turn = currentTurn ?? Turn(timestamp: date(milliseconds: message.timestamp ?? 0), source: source, sessionId: header?.id, directory: header?.cwd)
         turn.toolCalls += message.toolCalls
+        message.responseId = JSONLLines.requestID(message.responseId, session: header?.id, line: lineNumber)
         if let record = record(from: message, since: cycleStart, seenResponseIds: &seenResponseIds) {
           turn.records.append(record)
         }
@@ -121,14 +124,7 @@ public enum PiSessionParser {
       let usage = message.usage,
       let (model, timestamp) = modelAndTimestamp(of: message, since: cycleStart, seenResponseIds: &seenResponseIds)
     else { return nil }
-    let tokens = TokenUsage(
-      input: usage.input ?? 0,
-      cachedInput: usage.cacheRead ?? 0,
-      cacheWrite: usage.cacheWrite ?? 0,
-      // Pi output already counts reasoning tokens: totalTokens = input + output + cacheRead + cacheWrite.
-      output: usage.output ?? 0
-    )
-    return UsageRecord(model: model, timestamp: timestamp, tokens: tokens)
+    return UsageRecord(model: model, timestamp: timestamp, tokens: usage.tokens)
   }
 
   // The cost is usage.cost.total in USD, as the agent stored it. A message with no usage or cost, or with tokens and a
@@ -143,10 +139,9 @@ public enum PiSessionParser {
       let provider = message.provider, PortkeyRecord.isPortkey(provider: provider),
       let (model, timestamp) = modelAndTimestamp(of: message, since: cycleStart, seenResponseIds: &seenResponseIds)
     else { return nil }
-    let tokenCount = [message.usage?.input, message.usage?.output, message.usage?.cacheRead, message.usage?.cacheWrite]
-      .reduce(0) { $0 + ($1 ?? 0) }
-    let costUSD = PortkeyRecord.costUSD(stored: message.usage?.cost?.total, tokenCount: tokenCount)
-    return PortkeyRecord(model: model, timestamp: timestamp, source: source, costUSD: costUSD)
+    let tokens = message.usage?.tokens ?? .zero
+    let costUSD = PortkeyRecord.costUSD(stored: message.usage?.cost?.total, tokenCount: tokens.promptTokens + tokens.output)
+    return PortkeyRecord(model: model, timestamp: timestamp, source: source, costUSD: costUSD, tokens: tokens)
   }
 
   // Copilot and Portkey records share the checks: a model, a timestamp in the cycle, and a responseId not seen
@@ -182,7 +177,7 @@ public enum PiSessionParser {
     let role: String
     let provider: String?
     let model: String?
-    let responseId: String?
+    var responseId: String?
     let timestamp: Double?
     let usage: Usage?
     let toolCalls: [ToolCall]
@@ -248,6 +243,11 @@ public enum PiSessionParser {
     let cacheRead: Int?
     let cacheWrite: Int?
     let cost: Cost?
+
+    // Pi output already counts reasoning tokens.
+    var tokens: TokenUsage {
+      TokenUsage(input: input ?? 0, cachedInput: cacheRead ?? 0, cacheWrite: cacheWrite ?? 0, output: output ?? 0)
+    }
 
     enum CodingKeys: String, CodingKey {
       case input, output, cacheRead, cacheWrite, cost

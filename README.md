@@ -24,7 +24,11 @@ required: without a usable Copilot, the app shows your Portkey budget or spend (
   From each Pi and omp file, the app reads the session id and folder from the header line.
   To name a project, the app checks the session folder and its parents for a `.git` entry on disk.
   For a linked worktree, it reads the `.git` file to find the main repo.
-  The app does not decode or keep prompt or answer text or session titles.
+  The Mac parsers do not decode or keep prompt or answer text or session titles.
+- Optional [dev container tracking](#dev-containers) uses the local Docker CLI. The collector
+  parses JSON lines in memory inside the selected container. Prompts, answers, commands,
+  full paths and credentials are excluded from its output. Runway saves usage metadata
+  in your Mac account for offline access.
 - "Copy summary" holds only numbers, dates, model ids and category names. It has no login,
   organization, token, file path, prompt or command.
 - Project names and session labels show only in the Dashboard. They are never in "Copy summary"
@@ -220,6 +224,31 @@ In this mode:
   the available local spending breakdowns in USD.
 - "Copy summary" is off. Share sends only the image.
 
+### Dev containers
+
+To include sessions from a local Docker container, open **Settings → Containers**, turn on
+**Track dev container usage**, and select the container where the agent runs. For a Compose
+stack, choose the development service, such as `web`. Only select containers you trust and
+use for your own accounts. Tracking is off by default.
+
+- Runway needs the Docker CLI on your Mac and a local Docker context using a Unix socket.
+  The container needs Python 3.8 or newer with SQLite support. No image or repository edits
+  are required.
+- Every five minutes, on wake and on refresh, Runway uses `docker exec` to read OpenCode 2,
+  Pi, omp and Copilot CLI usage. Runway uses the home directory of the devcontainer's
+  `remoteUser` when the image declares one in `devcontainer.metadata`. Otherwise it uses
+  the default container user's home. Custom data directories, IDE chat and Codex sessions
+  are outside this scan.
+- In the Dashboard, use **Breakdowns** to see all environments, this Mac, or a selected
+  container. The filter covers token counts and breakdowns by model, task, agent, project
+  and session. Budgets, charts, notifications and shared summaries keep their overall scope.
+  When the same request ID is present in multiple places, the Mac takes priority, followed
+  by selected containers in name order. For shared session logs without request IDs,
+  Runway matches the session ID and line number. Records with neither ID can count twice.
+- Runway never starts a stopped container. Settings shows the last successful sync and any
+  errors. Saved usage still counts while the container is stopped or after a rebuild. Deselect
+  it to remove its cache or turn tracking off to clear all selections and caches.
+
 ### Task categories
 
 The app puts each turn of each local session in one category: Debugging, Implementation,
@@ -237,7 +266,7 @@ you authored. See [Credits per PR authored](#credits-per-pr-authored-1).
 
 ### Settings
 
-Open Settings with the gear button in the popover. It has 4 tabs:
+Open Settings with the gear button in the popover. It has 5 tabs:
 
 - General: Open at login, Runway notifications and Colorblind-safe task colors.
 - Runway:
@@ -255,6 +284,7 @@ Open Settings with the gear button in the popover. It has 4 tabs:
   - GitHub organization for outcomes. The status line under it shows if gh can search it.
   - Portkey monthly budget in USD. Empty means no budget. The field refuses a negative amount.
   - The path of the price override file.
+- Containers lets you select local Docker containers and check the last sync.
 - About: the app version, the author, a Star on GitHub link and the license.
 
 ## Screenshots
@@ -424,7 +454,8 @@ Example: 10 days after the cycle start, with 6,000 of 12,000 credits used, the a
 The two totals come from different sources, so they do not match:
 
 - The GitHub total is all Copilot use on your account, from every client and every machine.
-- Local credits come from the OpenCode, Pi, omp and Copilot CLI and app session files on this Mac.
+- Local credits come from the OpenCode, Pi, omp and Copilot CLI and app session files on this Mac,
+  including usage from any selected dev containers.
   The app keeps only assistant messages billed through the `github-copilot` provider (or the `copilot`
   provider without BYOK in Copilot CLI and app sessions) since the cycle start. It prices the tokens of
   each OpenCode, Pi and omp message with the price table. Copilot CLI and app sessions record the

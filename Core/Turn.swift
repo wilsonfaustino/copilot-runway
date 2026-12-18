@@ -1,6 +1,6 @@
 import Foundation
 
-public enum SessionSource: String, Sendable {
+public enum SessionSource: String, Codable, Sendable {
   case pi
   case opencode
   case omp
