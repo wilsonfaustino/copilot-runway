@@ -163,6 +163,7 @@
             <li><img loading="lazy" src="assets/icons/pi.svg" width="23" height="23" alt="">Pi Agent</li>
             <li><img loading="lazy" src="assets/icons/omp.svg" width="26" height="26" alt="">omp</li>
             <li><img loading="lazy" class="mono" src="assets/icons/portkey-mark.svg" width="25" height="25" alt="">Portkey</li>
+            <li><img loading="lazy" src="assets/icons/docker.svg" width="32" height="23" alt="">Dev containers</li>
           </ul>
         </div>
       </div>
@@ -172,7 +173,7 @@
       <div class="wrap">
         <div class="section-head" id="features">
           <h2 id="dashboard-title">Where your credits go</h2>
-          <p>Compare Copilot and Portkey spend in dollars, or see which projects and sessions used the most Copilot credits.</p>
+          <p>Compare Copilot and Portkey spend in dollars. Filter by Mac or dev container to see which projects and sessions used the most Copilot credits.</p>
         </div>
         <div class="tabs" role="group" aria-label="Dashboard view">
           <button type="button" aria-pressed="true" aria-controls="general">General</button>
@@ -234,8 +235,10 @@
         <dl class="faq">
           <div><dt>What leaves my Mac?</dt>
             <dd>The app contacts only GitHub’s API for credits, release checks and, if you set an organization, your GitHub activity.</dd></div>
-          <div><dt>Does it read my prompts?</dt>
-            <dd>Runway skips prompt and answer text. It uses session metadata such as model, token counts and tool calls to break down usage.</dd></div>
+          <div><dt>How do I track dev container usage?</dt>
+            <dd>In Settings → Containers, turn on “Track dev container usage” and select a trusted local Docker container. Runway can then track OpenCode 2, Pi, omp and Copilot CLI. <a href="https://github.com/wilsonfaustino/copilot-runway#dev-containers">Check the requirements</a>.</dd></div>
+          <div><dt>Does Runway read my prompts?</dt>
+            <dd>On your Mac, Runway skips prompts and answers. In a dev container, it parses logs in memory and sends only usage metadata back to your Mac.</dd></div>
           <div><dt>Where does my token go?</dt>
             <dd>Runway keeps your <code>gh</code> token in memory for one credit request. It never logs the token or saves it to disk.</dd></div>
           <div><dt>What’s in a shared summary?</dt>
