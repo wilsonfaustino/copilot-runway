@@ -1,7 +1,7 @@
 import Foundation
 
-// A prompt the user pastes into an AI agent so the agent adds Portkey model prices to its config. Portkey has no
-// price API, so agents store a cost only for models priced in their own config.
+// A prompt the user pastes into an AI agent so the agent adds Portkey model prices to its config. Runway can
+// estimate known models independently, so check the original session costs here.
 public enum PortkeySetupPrompt {
   public static let disclaimer = "This prompt asks your AI agent to change its config files. "
     + "Copilot Runway is not responsible for what the agent does. Check each change before you accept it."
@@ -18,7 +18,7 @@ public enum PortkeySetupPrompt {
   public static func unpricedModels(in records: [PortkeyRecord]) -> [SessionSource: [String]] {
     let newestRecords = Dictionary(grouping: records) { "\($0.source.rawValue)\u{0}\($0.model)" }
       .compactMap { $0.value.max { $0.timestamp < $1.timestamp } }
-    return Dictionary(grouping: newestRecords.filter { $0.costUSD == nil && isSafeInPrompt($0.model) }, by: \.source)
+    return Dictionary(grouping: newestRecords.filter { $0.recordedCostUSD == nil && isSafeInPrompt($0.model) }, by: \.source)
       .mapValues { $0.map(\.model).sorted() }
   }
 
@@ -40,7 +40,7 @@ public enum PortkeySetupPrompt {
   }
 
   private static let introduction = """
-    Configure my AI agents so that each Portkey message in my sessions stores a correct USD cost. Copilot Runway reads that cost from the session files to show Portkey spend. Portkey has no price API, so each agent needs the price of each model in its own config. Without a price, the agent stores a cost of 0 and Copilot Runway shows the request as unpriced.
+    Configure my AI agents so that each Portkey message in my sessions stores a correct USD cost. Copilot Runway compares recorded costs with local estimates and uses the recorded cost when it has no matching rate. A model catalog can omit prices or supply a rate for a different route.
 
     ## Rules
 
@@ -77,6 +77,7 @@ public enum PortkeySetupPrompt {
 
     - Config: `~/.config/opencode/opencode.json`. OpenCode reads it when it starts.
     - Find the provider in `providers` whose `settings.baseURL` points to my Portkey gateway, for example `<your.portkey.gateway.com>`. Its id must contain `portkey`, for example `portkey-openai-compatible`. If it does not, ask me before you rename it. A rename also changes the `<provider>/<model id>` strings in the `model` and `small_model` keys of that file, and you must update those too.
+    - Native OpenCode discovery (`experimental.portkey`) can use the provider id `portkey`. Preserve discovery and override only confirmed model prices.
     - Add a `cost` object to each model under `providers.<provider id>.models`:
 
       ```json
@@ -107,6 +108,6 @@ public enum PortkeySetupPrompt {
     1. Check that each changed JSON file is valid: `python3 -m json.tool <file> > /dev/null`.
     2. Check that each changed YAML file is valid: `ruby -ryaml -e 'YAML.parse_file(ARGV[0])' <file>`.
     3. Tell me to quit and start each changed agent again, then send one short message with a Portkey model.
-    4. In Copilot Runway, the new request shows a USD amount. Older requests stay unpriced, because agents do not recalculate old messages.
+    4. Check the cost stored by the agent for that request. Copilot Runway can estimate older requests with known rates without changing session history.
     """
 }

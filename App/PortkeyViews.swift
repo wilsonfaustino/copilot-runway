@@ -6,7 +6,14 @@ enum PortkeyText {
   // The agents that can send Portkey traffic, in the column order of the design.
   static let sources: [SessionSource] = [.pi, .opencode, .omp]
 
-  static let costSourceNote = "Portkey cost comes from the price each agent recorded in its session files. No call goes to Portkey."
+  static func costSourceNote(_ spend: PortkeySpend) -> String {
+    guard spend.estimatedCount > 0 else { return "Costs come from local agent sessions. No call goes to Portkey." }
+    var note = "Runway estimated \(requests(spend.estimatedCount)) using local rates. Agents recorded \(PortkeySpend.formatted(spend.recordedUSD)) in total."
+    if spend.backfilledCount > 0 {
+      note += " Runway filled in missing costs for \(requests(spend.backfilledCount))."
+    }
+    return note
+  }
 
   static func requests(_ count: Int) -> String {
     count == 1 ? "1 request" : "\(count.formatted()) requests"
@@ -79,7 +86,12 @@ struct PortkeyCard: View {
       }
       .cardStyle(padding: Theme.Spacing.section)
       if showsCostSourceNote {
-        Text(PortkeyText.costSourceNote)
+        if spend.mismatchCount > 0 {
+          Label("Prices differ on \(PortkeyText.requests(spend.mismatchCount)). See the Portkey tab.", systemImage: "exclamationmark.triangle")
+            .captionStyle()
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Text(PortkeyText.costSourceNote(spend))
           .captionStyle()
           .fixedSize(horizontal: false, vertical: true)
       }
@@ -193,6 +205,12 @@ struct PortkeyModelTable: View {
     return VStack(alignment: .leading, spacing: Theme.Spacing.regular) {
       Text("By model")
         .font(DashboardView.cardTitleFont)
+      ForEach(Array(spend.pricingWarnings.enumerated()), id: \.offset) { _, warning in
+        Label(warning, systemImage: "exclamationmark.triangle")
+          .font(.system(size: 12.5))
+          .foregroundStyle(Theme.accent(.short))
+          .fixedSize(horizontal: false, vertical: true)
+      }
       Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 8) {
         GridRow {
           Text("Model")
@@ -217,6 +235,10 @@ struct PortkeyModelTable: View {
               if let cell = spend.cell(model: modelSpend.model, source: source) {
                 VStack(alignment: .trailing, spacing: 2) {
                   Text(PortkeySpend.formatted(cell.usd))
+                  if cell.mismatchCount > 0 || cell.backfilledCount > 0 {
+                    Text("Recorded \(PortkeySpend.formatted(cell.recordedUSD))")
+                      .font(.system(size: 11)).foregroundStyle(.secondary)
+                  }
                   Text("\(cell.requestCount) req")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                 }

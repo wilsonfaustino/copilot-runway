@@ -171,15 +171,14 @@ Some sessions go through the Portkey gateway. Portkey bills in USD against its o
 never count as Copilot credits. Checked on real data in November 2026.
 
 - A message is Portkey when its provider id contains `portkey`, in any letter case. Seen:
-  `message.provider = "portkey"` (Pi, omp) and `data.model.providerID = "portkey-openai-compatible"` (OpenCode).
+  `message.provider = "portkey"` (Pi, omp) and `data.model.providerID` equal to `portkey` or `portkey-openai-compatible` (OpenCode).
 - Model ids are gateway paths, for example
   `@fireworks-ai-global/accounts/fireworks/models/deepseek-v4p1-flash-1017`.
-- Cost is the USD amount the agent stored: Pi and omp `message.usage.cost.total`, OpenCode `data.cost` on
-  `assistant` rows. `PriceTable` and `prices.json` are not used. A message with no cost is unpriced: it counts as a
-  request and adds 0 USD (`PortkeySpend.unpricedCount`). A message with tokens and a cost of 0 or less is also
-  unpriced, because OpenCode writes `cost: 0` and Pi writes `cost.total: 0` when the agent has no price for the model.
-  A message with no tokens and a cost of 0 is free, so it is priced. A Pi `usage.cost` of another shape is ignored,
-  so it never drops the tokens of a Copilot message.
+- `recordedCostUSD` comes from Pi and omp `message.usage.cost.total` or OpenCode `data.cost` on
+  assistant rows. Missing or malformed costs and nonpositive amounts with tokens count as unpriced
+  before local estimation. Zero cost with zero tokens stays free.
+- `costUSD` uses the local estimate when available and falls back to the recorded cost.
+  An unpriced record still counts as a request and contributes zero USD.
 - Each record has model id, timestamp, source (Pi, omp or OpenCode), tokens and the optional cost. Prompt and answer text
   are never read.
 - Pi and omp records are unique by `responseId`, with the same set as Copilot records, so a message copied
@@ -199,6 +198,28 @@ never count as Copilot credits. Checked on real data in November 2026.
   response, a second no-Copilot response counts when it comes at least 240 seconds after the first one.
   `PortkeyOnly` maps a Copilot error to a no-Copilot cause, gives the reset date (1st of next month, 00:00 UTC)
   and the cause and spend copy.
+
+#### Portkey recorded and estimated costs
+
+`SessionCredits.load` applies `PortkeyPricing` once to each deduplicated host or container request
+before aggregating either cycle. A nil Portkey price URL selects recorded costs only. The default
+reads `~/.config/copilot-runway/portkey-prices.json` with the same `ModelPrice` schema as Copilot,
+independently of Copilot prices. An invalid file produces a warning and the bundled rates still apply.
+Exact route overrides take priority over the upstream model path after stripping a single
+`@integration/` prefix. A router, region or model suffix must match exactly.
+
+Standard rates checked December 18, 2026 come from Fireworks
+[DeepSeek 1017](https://fireworks.ai/models/deepseek-ai/deepseek-v4p1-flash-1017),
+[DeepSeek 1214](https://fireworks.ai/models/deepseek-ai/deepseek-v4p1-flash-1214),
+[GLM 5.3 Flash](https://fireworks.ai/models/fireworks/glm-5p3-flash) and
+[Bedrock Ergo Global CRIS](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html).
+Estimates require nonnegative counts, at least one token and a positive finite result.
+Output includes reasoning. The current rate table applies to both cycles.
+
+`PortkeySpend` compares each agent's recorded amount against the estimate for the same tokens.
+The warning ignores differences within half a millionth of a dollar or 0.1% of the estimate,
+whichever is larger. It identifies historical differences and reports whether the latest
+comparable request matches. Missing prices filled by Runway count separately.
 
 ## Turns and task categories
 

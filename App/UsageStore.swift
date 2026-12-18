@@ -11,6 +11,7 @@ final class UsageStore {
   static let countWeekdaysOnlyKey = "countWeekdaysOnly"
   // An array of yyyy-MM-dd strings, local dates the workday math skips like weekends.
   static let daysOffKey = "daysOff"
+  static let useAgentCostsKey = "useAgentPortkeyCosts"
   // USD, a Double. No value means no budget.
   static let portkeyBudgetKey = "portkeyBudgetUSD"
   static let releaseCheckInterval: TimeInterval = 24 * 60 * 60
@@ -335,6 +336,7 @@ final class UsageStore {
       syncingContainers = sync
       let request = DockerRefresh()
       dockerRequest = request
+      let portkeyPrices = UserDefaults.standard.bool(forKey: Self.useAgentCostsKey) ? nil : PortkeyPricing.overrideURL
       let result = await Task.detached(priority: .utility) {
         let docker = sync
           ? await DockerSync.refresh(enabled: enabled, selected: selection, cycle: cycleStart, request: request)
@@ -342,7 +344,9 @@ final class UsageStore {
         var environments: [String: SessionCredits] = [:]
         var credits = SessionCredits.empty
         if let cycleStart, !request.isCancelled {
-          credits = SessionCredits.load(since: cycleStart, now: .now, containers: docker.usage) { id, value in
+          credits = SessionCredits.load(
+            since: cycleStart, now: .now, containers: docker.usage, portkeyPriceURL: portkeyPrices
+          ) { id, value in
             environments[id] = value
           }
         }
