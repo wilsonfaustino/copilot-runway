@@ -159,10 +159,17 @@ private func makeHangingGh() throws -> URL {
   var action = sigaction()
   // No SA_RESTART, so the signal interrupts a blocked read.
   action.__sigaction_handler.sa_handler = { _ in }
-  sigaction(SIGUSR1, &action, nil)
+  var previousAction = sigaction()
+  sigaction(SIGUSR1, &action, &previousAction)
+  defer { sigaction(SIGUSR1, &previousAction, nil) }
   let pipe = Pipe()
   let chunk = await withCheckedContinuation { (continuation: CheckedContinuation<Data, Never>) in
     Thread.detachNewThread {
+      // The thread inherits a mask that blocks SIGUSR1.
+      var signals = sigset_t()
+      sigemptyset(&signals)
+      sigaddset(&signals, SIGUSR1)
+      pthread_sigmask(SIG_UNBLOCK, &signals, nil)
       let reader = pthread_self()
       Thread.detachNewThread {
         // Time for the reader to block in read.

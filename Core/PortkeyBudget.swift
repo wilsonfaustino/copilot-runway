@@ -104,9 +104,10 @@ public enum PortkeyBudget {
     let isDigits = { (part: String) in part.allSatisfy { $0.isASCII && $0.isNumber } }
     let parts = text.components(separatedBy: formatter.decimalSeparator)
     // French groups with a narrow space, but people type a normal one.
-    let groupsWithSpaces = formatter.groupingSeparator.allSatisfy(\.isWhitespace)
+    let spaces: Set<Character> = [" ", "\u{A0}", "\u{202F}"]
+    let groupsWithSpaces = formatter.groupingSeparator.allSatisfy(spaces.contains)
     let groups = parts[0].split(omittingEmptySubsequences: false) {
-      groupsWithSpaces ? $0.isWhitespace : String($0) == formatter.groupingSeparator
+      groupsWithSpaces ? spaces.contains($0) : String($0) == formatter.groupingSeparator
     }.map(String.init)
     guard parts.count <= 2, (groups + parts.dropFirst()).allSatisfy(isDigits) else { return nil }
     if groups.count > 1 {
