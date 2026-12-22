@@ -1,0 +1,21 @@
+name: Linux
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container: swift:6.4-bookworm
+    timeout-minutes: 20
+    steps:
+      - name: Install SQLite headers and Python
+        run: apt-get update -qq && apt-get install -y -qq libsqlite3-dev python3
+      - uses: actions/checkout@v7.0.1
+      - name: Run tests
+        run: swift test

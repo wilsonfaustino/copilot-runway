@@ -86,6 +86,12 @@ public enum PortkeyBudget {
     numberFormatter.numberStyle = .decimal
     numberFormatter.locale = locale
     // number(from:) is nil unless the whole text is a number, so "10abc" does not save as 10.
+    // On Linux it reads the leading number and ignores the rest, so the text is checked first.
+    #if os(Linux)
+    let parts = trimmedText.components(separatedBy: numberFormatter.decimalSeparator)
+    let wholePart = parts[0].replacingOccurrences(of: numberFormatter.groupingSeparator, with: "")
+    guard parts.count <= 2, ([wholePart] + parts.dropFirst()).allSatisfy({ $0.allSatisfy(\.isNumber) }) else { return .refused }
+    #endif
     guard let amount = numberFormatter.number(from: trimmedText)?.doubleValue, (0...maximumBudgetUSD).contains(amount) else {
       return .refused
     }

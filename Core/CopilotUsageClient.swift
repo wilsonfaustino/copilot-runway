@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
 // Same request as the OpenCode and Pi Copilot credits plugins, with the `gh` token.
 // The token lives only inside fetchCurrentUsage(). Never log it or return it.
 public enum CopilotUsageClient {
@@ -24,23 +28,31 @@ public enum CopilotUsageClient {
       throw CopilotUsageError.ghNotFound
     }
     let token = try await readGitHubToken(ghPath: ghPath)
-    // Ephemeral: no disk cache for the response, no stored credentials.
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.waitsForConnectivity = true
-    configuration.timeoutIntervalForResource = resourceTimeout
-    let session = URLSession(configuration: configuration)
+    let session = makeSession()
     defer { session.finishTasksAndInvalidate() }
     let data: Data
     let response: URLResponse
     do {
       let request = makeRequest(token: token, etag: previous?.etag)
-      (data, response) = try await session.data(for: request, delegate: RedirectRefusal())
+      (data, response) = try await session.data(for: request)
     } catch {
       throw CopilotUsageError.network
     }
     guard let httpResponse = response as? HTTPURLResponse else { throw CopilotUsageError.invalidResponse }
     return try usageResponse(
       from: data, statusCode: httpResponse.statusCode, etag: httpResponse.value(forHTTPHeaderField: "ETag"), previous: previous)
+  }
+
+  static func makeSession() -> URLSession {
+    // Ephemeral: no disk cache for the response, no stored credentials.
+    let configuration = URLSessionConfiguration.ephemeral
+    // Read-only on Linux, where a request without a connection fails at once.
+    #if !canImport(FoundationNetworking)
+    configuration.waitsForConnectivity = true
+    #endif
+    configuration.timeoutIntervalForResource = resourceTimeout
+    // A session delegate, because Linux ignores a task delegate and then follows the redirect with the token.
+    return URLSession(configuration: configuration, delegate: RedirectRefusal(), delegateQueue: nil)
   }
 
   public static func makeRequest(token: String, etag: String? = nil) -> URLRequest {
@@ -114,9 +126,10 @@ final class RedirectRefusal: NSObject, URLSessionTaskDelegate {
     _ session: URLSession,
     task: URLSessionTask,
     willPerformHTTPRedirection response: HTTPURLResponse,
-    newRequest request: URLRequest
-  ) async -> URLRequest? {
-    nil
+    newRequest request: URLRequest,
+    completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
   }
 }
 

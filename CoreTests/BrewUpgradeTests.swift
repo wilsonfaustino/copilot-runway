@@ -29,7 +29,7 @@ private func makeAppBundle(version: String?) throws -> URL {
   let contentsURL = bundleURL.appending(path: "Contents")
   try FileManager.default.createDirectory(at: contentsURL, withIntermediateDirectories: true)
   if let version {
-    let plist: NSDictionary = ["CFBundleShortVersionString": version]
+    let plist = try PropertyListEncoder().encode(["CFBundleShortVersionString": version])
     try plist.write(to: contentsURL.appending(path: "Info.plist"))
   }
   return bundleURL

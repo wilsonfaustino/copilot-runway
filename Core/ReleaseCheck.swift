@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
 // Asks GitHub for the latest public release. The repository is public, so the request has no
 // Authorization header and never reads the gh token.
 public enum ReleaseCheck {
