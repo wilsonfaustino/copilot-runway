@@ -50,7 +50,7 @@ public enum CopilotUsageClient {
   ) -> String? {
     // A relative folder in PATH could run a gh from the current folder.
     let searchFolders = (searchPath ?? "").split(separator: ":").filter { $0.hasPrefix("/") }
-    return (ghPaths + searchFolders.map { $0 + "/gh" }).first(where: isExecutable)
+    return (ghPaths + searchFolders.map { URL(filePath: String($0)).appending(path: "gh").path }).first(where: isExecutable)
   }
 
   static func makeSession() -> URLSession {
