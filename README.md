@@ -427,6 +427,26 @@ The script signs with the hardened runtime, sends the app to Apple's notary serv
 the ticket and checks the app with Gatekeeper. Then it writes the zip. If you set only one of
 the two variables, the script stops before it builds. CI builds are ad-hoc signed.
 
+### Terminal command for Linux
+
+`runway` prints the same report as "Copy summary": credits used and left, average daily burn,
+projected run-out date, top models and top categories. It works on Debian 12, and also on a Mac.
+There is no package yet, so build it from source with [Swift 6.4](https://www.swift.org/install/linux/):
+
+```sh
+sudo apt-get install libsqlite3-dev
+swift build -c release --product runway --static-swift-stdlib
+install -D "$(swift build -c release --show-bin-path)/runway" ~/.local/bin/runway
+runway
+```
+
+It needs `gh`, logged in with `gh auth login`. It looks in the folders above, then in your `PATH`.
+`runway` makes one request to `api.github.com` each time you run it, and it stores nothing.
+Errors go to stderr. The exit status is 0 for a report, 1 for an error and 2 for a wrong argument.
+
+It has no Portkey spend, dev containers, weekday mode or GitHub outcomes. If you use these in the
+app, some numbers differ.
+
 ### Signing and Homebrew policy
 
 Version 1.0.0 and later is signed with a Developer ID and the hardened runtime, and
@@ -607,6 +627,7 @@ shows the Overview, Copilot and Portkey tabs.
 ```
 CopilotRunway.xcodeproj   Xcode project
 App/                 SwiftUI app target: menu bar, popover, dashboard, settings
+CLI/                 The `runway` terminal command, built with Package.swift
 Core/                Pure logic: usage client, session parsers, prices, runway, categories, outcomes
 CoreTests/           Unit tests, with sample sessions in CoreTests/Fixtures/
 packaging/Casks/     Homebrew cask
@@ -614,7 +635,7 @@ scripts/release.sh   Release build: ad-hoc signed zip in dist/
 scripts/upload-release.sh   Notarized build and upload to the draft release
 ```
 
-The app target only renders. All parsing, pricing, runway math and categories live in `Core`.
+The app and the terminal command only render. All parsing, pricing, runway math and categories live in `Core`.
 [Core/README.md](Core/README.md) documents the session file paths and formats, the turn and
 category rules, the dashboard totals, the summary format, the outcome searches and the price table.
 

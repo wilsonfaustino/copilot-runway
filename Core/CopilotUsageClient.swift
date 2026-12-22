@@ -24,7 +24,7 @@ public enum CopilotUsageClient {
   }
 
   public static func fetchCurrentUsage(previous: UsageResponse?) async throws(CopilotUsageError) -> UsageResponse {
-    guard let ghPath = ghPaths.first(where: FileManager.default.isExecutableFile(atPath:)) else {
+    guard let ghPath = findGh() else {
       throw CopilotUsageError.ghNotFound
     }
     let token = try await readGitHubToken(ghPath: ghPath)
@@ -41,6 +41,16 @@ public enum CopilotUsageClient {
     guard let httpResponse = response as? HTTPURLResponse else { throw CopilotUsageError.invalidResponse }
     return try usageResponse(
       from: data, statusCode: httpResponse.statusCode, etag: httpResponse.value(forHTTPHeaderField: "ETag"), previous: previous)
+  }
+
+  // The usual install folders first, because GUI apps do not get the shell PATH. Then PATH, for the terminal command.
+  static func findGh(
+    searchPath: String? = ProcessInfo.processInfo.environment["PATH"],
+    isExecutable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)
+  ) -> String? {
+    // A relative folder in PATH could run a gh from the current folder.
+    let searchFolders = (searchPath ?? "").split(separator: ":").filter { $0.hasPrefix("/") }
+    return (ghPaths + searchFolders.map { $0 + "/gh" }).first(where: isExecutable)
   }
 
   static func makeSession() -> URLSession {
@@ -102,7 +112,6 @@ public enum CopilotUsageClient {
     )
   }
 
-  // GUI apps do not get the shell PATH, so fetchCurrentUsage() looks for gh in the usual install folders.
   // stderr goes to /dev/null, so no gh output can reach an error.
   static func readGitHubToken(ghPath: String, timeout: Duration = GhRunner.defaultTimeout) async throws(CopilotUsageError) -> String {
     let output: GhRunner.Output

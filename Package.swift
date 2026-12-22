@@ -18,10 +18,11 @@ testDependencies.append("SQLite3")
 let package = Package(
   name: "CopilotRunway",
   platforms: [.macOS(.v26)],
-  products: [.library(name: "Core", targets: ["Core"])],
+  products: [.library(name: "Core", targets: ["Core"]), .executable(name: "runway", targets: ["runway"])],
   dependencies: [.package(url: "https://github.com/apple/swift-crypto.git", from: "4.0.0")],
   targets: platformTargets + [
     .target(name: "Core", dependencies: coreDependencies, path: "Core", exclude: ["README.md"], resources: [.copy("container_usage.py")]),
+    .executableTarget(name: "runway", dependencies: ["Core"], path: "CLI"),
     .testTarget(name: "CoreTests", dependencies: testDependencies, path: "CoreTests", exclude: ["Fixtures"]),
   ],
   swiftLanguageModes: [.v6]
