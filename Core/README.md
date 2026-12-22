@@ -2,6 +2,16 @@
 
 Pure logic for Copilot Runway. The app target only renders what this module returns.
 
+## Linux build
+
+`Package.swift` builds this module and its tests on Linux. It needs `libsqlite3-dev`, and the tests need `python3`.
+CI runs `swift test` in the `swift:6.4-bookworm` image (Debian 12). To run the same check on a Mac:
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src swift:6.4-bookworm sh -c \
+  'apt-get update -qq && apt-get install -y -qq libsqlite3-dev python3 && swift test --scratch-path /tmp/build'
+```
+
 ## Session files
 
 The parsers keep only assistant messages billed through GitHub Copilot (provider `github-copilot`, or

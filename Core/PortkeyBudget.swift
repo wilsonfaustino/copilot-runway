@@ -86,11 +86,36 @@ public enum PortkeyBudget {
     numberFormatter.numberStyle = .decimal
     numberFormatter.locale = locale
     // number(from:) is nil unless the whole text is a number, so "10abc" does not save as 10.
-    guard let amount = numberFormatter.number(from: trimmedText)?.doubleValue, (0...maximumBudgetUSD).contains(amount) else {
+    // On Linux it reads the leading number and ignores the rest, so strictAmount reads the text there.
+    #if os(Linux)
+    let parsedAmount = strictAmount(from: trimmedText, formatter: numberFormatter)
+    #else
+    let parsedAmount = numberFormatter.number(from: trimmedText)?.doubleValue
+    #endif
+    guard let amount = parsedAmount, (0...maximumBudgetUSD).contains(amount) else {
       return .refused
     }
     return amount == 0 ? .noBudget : .budget(amount)
   }
+
+  #if os(Linux)
+  // Digits 0 to 9 only, with groups of three. Text that needs other rules is refused, never read as another amount.
+  private static func strictAmount(from text: String, formatter: NumberFormatter) -> Double? {
+    let isDigits = { (part: String) in part.allSatisfy { $0.isASCII && $0.isNumber } }
+    let parts = text.components(separatedBy: formatter.decimalSeparator)
+    // French groups with a narrow space, but people type a normal one.
+    let spaces: Set<Character> = [" ", "\u{A0}", "\u{202F}"]
+    let groupsWithSpaces = formatter.groupingSeparator.allSatisfy(spaces.contains)
+    let groups = parts[0].split(omittingEmptySubsequences: false) {
+      groupsWithSpaces ? spaces.contains($0) : String($0) == formatter.groupingSeparator
+    }.map(String.init)
+    guard parts.count <= 2, (groups + parts.dropFirst()).allSatisfy(isDigits) else { return nil }
+    if groups.count > 1 {
+      guard (1...3).contains(groups[0].count), groups.dropFirst().allSatisfy({ $0.count == 3 }) else { return nil }
+    }
+    return Double(groups.joined() + "." + (parts.count == 2 ? parts[1] : "0"))
+  }
+  #endif
 
   // Hidden with no Portkey request this cycle and no budget, so Copilot-only users see no change.
   public static func showsBlock(requestCount: Int, budgetUSD: Double?) -> Bool {

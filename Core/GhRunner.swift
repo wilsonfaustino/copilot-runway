@@ -1,5 +1,5 @@
 import Foundation
-import os
+import Synchronization
 
 // Runs a command line tool (gh, brew) without blocking a thread while it runs, and stops it after a time limit.
 // Both pipes drain while the tool runs, so a full pipe cannot stop it.
@@ -47,13 +47,13 @@ enum GhRunner {
       let run = RunState(continuation: continuation, openPipeCount: errorPipe == nil ? 1 : 2)
       process.terminationHandler = { run.exited(status: $0.terminationStatus) }
       do {
-        try process.run()
+        try launch(process)
       } catch {
         run.end(with: .launchFailed)
         return
       }
-      outputPipe.fileHandleForReading.readabilityHandler = { run.read(from: $0, isStandardError: false) }
-      errorPipe?.fileHandleForReading.readabilityHandler = { run.read(from: $0, isStandardError: true) }
+      drain(outputPipe, isStandardError: false, into: run)
+      if let errorPipe { drain(errorPipe, isStandardError: true, into: run) }
       timeoutTask = Task {
         do {
           try await Task.sleep(for: timeout)
@@ -77,6 +77,50 @@ enum GhRunner {
     timeoutTask?.cancel()
     return try result.get()
   }
+
+  // Swift concurrency threads block most signals. On Linux a child inherits that mask, so SIGTERM and SIGINT
+  // never reach it. An empty mask during the launch lets the time limit stop the tool.
+  static func launch(_ process: Process) throws {
+    #if os(Linux)
+    var emptyMask = sigset_t()
+    var callerMask = sigset_t()
+    sigemptyset(&emptyMask)
+    pthread_sigmask(SIG_SETMASK, &emptyMask, &callerMask)
+    defer { pthread_sigmask(SIG_SETMASK, &callerMask, nil) }
+    #endif
+    try process.run()
+  }
+
+  // Waits for output. Empty data is the end of the pipe.
+  // On Linux, availableData crashes the app when a signal interrupts the read, so this reads again instead.
+  static func readChunk(from handle: FileHandle) -> Data {
+    #if os(Linux)
+    var buffer = [UInt8](repeating: 0, count: 65_536)
+    while true {
+      let byteCount = read(handle.fileDescriptor, &buffer, buffer.count)
+      if byteCount >= 0 { return Data(buffer.prefix(byteCount)) }
+      if errno != EINTR { return Data() }
+    }
+    #else
+    handle.availableData
+    #endif
+  }
+
+  // On Linux, readabilityHandler can miss the end of the pipe when a tool exits fast, so a thread reads each pipe.
+  private static func drain(_ pipe: Pipe, isStandardError: Bool, into run: RunState) {
+    let handle = pipe.fileHandleForReading
+    #if os(Linux)
+    Thread.detachNewThread {
+      var isOpen = true
+      while isOpen { isOpen = run.read(from: handle, isStandardError: isStandardError) }
+    }
+    #else
+    handle.readabilityHandler = { handle in
+      // Without this, the handler keeps firing at the end of the pipe.
+      if !run.read(from: handle, isStandardError: isStandardError) { handle.readabilityHandler = nil }
+    }
+    #endif
+  }
 }
 
 // Hands the continuation to exactly one owner: the exit and pipe path, a launch failure, or the time limit.
@@ -89,16 +133,15 @@ private final class RunState: Sendable {
     var standardError = Data()
   }
 
-  private let fields: OSAllocatedUnfairLock<Fields>
+  private let fields: Mutex<Fields>
 
   init(continuation: CheckedContinuation<Result<GhRunner.Output, GhRunner.Failure>, Never>, openPipeCount: Int) {
-    fields = OSAllocatedUnfairLock(initialState: Fields(continuation: continuation, openPipeCount: openPipeCount))
+    fields = Mutex(Fields(continuation: continuation, openPipeCount: openPipeCount))
   }
 
-  func read(from handle: FileHandle, isStandardError: Bool) {
-    let chunk = handle.availableData
-    // An empty chunk is the end of the pipe. Without this, the handler keeps firing.
-    if chunk.isEmpty { handle.readabilityHandler = nil }
+  // Returns false at the end of the pipe, which is an empty chunk.
+  func read(from handle: FileHandle, isStandardError: Bool) -> Bool {
+    let chunk = GhRunner.readChunk(from: handle)
     finishIfDone { fields in
       if chunk.isEmpty {
         fields.openPipeCount -= 1
@@ -108,6 +151,7 @@ private final class RunState: Sendable {
         fields.standardOutput.append(chunk)
       }
     }
+    return !chunk.isEmpty
   }
 
   func exited(status: Int32) {

@@ -1,6 +1,11 @@
-import CryptoKit
 import Foundation
 import Synchronization
+
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+import Crypto
+#endif
 
 public struct DockerEnvironment: Identifiable, Sendable {
   public let id: String
@@ -44,22 +49,29 @@ public struct DockerSync: Sendable {
 
   public init() {}
 
-  private static let cacheDirectory = URL.applicationSupportDirectory.appending(path: "CopilotRunway/Containers")
+  private static let cacheDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    .appending(path: "CopilotRunway/Containers")
 
   private static func executable() -> String? {
     let home = FileManager.default.homeDirectoryForCurrentUser
-    let root = URL(filePath: NSOpenStepRootDirectory())
+    let root = URL(filePath: home.pathComponents[0])
     let directories = [
       root.appending(path: "opt/homebrew/bin"), root.appending(path: "usr/local/bin"),
+      root.appending(path: "usr/bin"),
       home.appending(path: ".docker/bin"), home.appending(path: ".rd/bin"),
-      URL.applicationDirectory.appending(path: "Docker.app/Contents/Resources/bin"),
+      root.appending(path: "Applications/Docker.app/Contents/Resources/bin"),
     ]
     return directories.lazy.map { $0.appending(path: "docker").path }.first(where: FileManager.default.isExecutableFile(atPath:))
   }
 
   private final class Collector {
     static func script() throws -> String {
-      guard let url = Bundle(for: Collector.self).url(forResource: "container_usage", withExtension: "py") else {
+      #if SWIFT_PACKAGE
+      let bundle = Bundle.module
+      #else
+      let bundle = Bundle(for: Collector.self)
+      #endif
+      guard let url = bundle.url(forResource: "container_usage", withExtension: "py") else {
         throw CocoaError(.fileNoSuchFile)
       }
       return try String(contentsOf: url, encoding: .utf8)

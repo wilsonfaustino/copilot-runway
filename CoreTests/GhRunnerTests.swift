@@ -2,6 +2,10 @@
 import Foundation
 import Testing
 
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
 // A stand-in for gh that never ends. exec keeps one process, so terminate closes the pipes.
 private func makeHangingGh() throws -> URL {
   let scriptURL = FileManager.default.temporaryDirectory.appending(path: "hanging-gh-\(UUID().uuidString)")
@@ -118,15 +122,65 @@ private func makeHangingGh() throws -> URL {
   #expect(clock.now - start < .seconds(5))
 }
 
-@Test func redirectIsRefused() async {
-  let url = URL(string: "https://api.github.com/copilot_internal/user")!
-  let redirect = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: ["Location": "https://example.com/"])!
-  let task = URLSession.shared.dataTask(with: url)
-  let newRequest = await RedirectRefusal().urlSession(
-    URLSession.shared,
-    task: task,
-    willPerformHTTPRedirection: redirect,
-    newRequest: URLRequest(url: URL(string: "https://example.com/")!)
-  )
-  #expect(newRequest == nil)
+// A real HTTP redirect, because a session that ignores its delegate would forward the token.
+// The server answers at most two requests and stops after 10 seconds without one.
+@Test func redirectIsRefused() async throws {
+  let script = """
+    import http.server
+    class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+        self.send_response(302 if self.path == "/start" else 200)
+        self.send_header("Location", "/target")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+      def log_message(self, *arguments): pass
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    server.timeout = 10
+    print(server.server_port, flush=True)
+    server.handle_request()
+    server.handle_request()
+    """
+  let server = Process()
+  server.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+  server.arguments = ["-I", "-c", script]
+  let portPipe = Pipe()
+  server.standardOutput = portPipe
+  try GhRunner.launch(server)
+  defer { server.terminate() }
+  let port = String(decoding: GhRunner.readChunk(from: portPipe.fileHandleForReading), as: UTF8.self).trimmingCharacters(in: .newlines)
+  let session = CopilotUsageClient.makeSession()
+  defer { session.finishTasksAndInvalidate() }
+  let (_, response) = try await session.data(from: try #require(URL(string: "http://127.0.0.1:\(port)/start")))
+  #expect((response as? HTTPURLResponse)?.statusCode == 302)
 }
+
+#if os(Linux)
+@Test func readContinuesAfterASignal() async throws {
+  var action = sigaction()
+  // No SA_RESTART, so the signal interrupts a blocked read.
+  action.__sigaction_handler.sa_handler = { _ in }
+  var previousAction = sigaction()
+  sigaction(SIGUSR1, &action, &previousAction)
+  defer { sigaction(SIGUSR1, &previousAction, nil) }
+  let pipe = Pipe()
+  let chunk = await withCheckedContinuation { (continuation: CheckedContinuation<Data, Never>) in
+    Thread.detachNewThread {
+      // The thread inherits a mask that blocks SIGUSR1.
+      var signals = sigset_t()
+      sigemptyset(&signals)
+      sigaddset(&signals, SIGUSR1)
+      pthread_sigmask(SIG_UNBLOCK, &signals, nil)
+      let reader = pthread_self()
+      Thread.detachNewThread {
+        // Time for the reader to block in read.
+        Thread.sleep(forTimeInterval: 0.2)
+        pthread_kill(reader, SIGUSR1)
+        Thread.sleep(forTimeInterval: 0.2)
+        pipe.fileHandleForWriting.write(Data("late".utf8))
+      }
+      continuation.resume(returning: GhRunner.readChunk(from: pipe.fileHandleForReading))
+    }
+  }
+  #expect(chunk == Data("late".utf8))
+}
+#endif

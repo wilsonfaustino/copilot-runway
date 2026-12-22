@@ -22,6 +22,7 @@ credits spent per kind of task.
 ## Stack
 
 - The Xcode project (`CopilotRunway.xcodeproj`, JSON format `project.xcproj`, Xcode 27.2 or later) is committed and uses synchronized folders for `App`, `Core` and `CoreTests`.
+- `Package.swift` builds `Core` and `CoreTests` for Linux. `Core` must compile on macOS and Linux. The `linux` CI job checks this.
 - Not sandboxed (distributed via Homebrew cask, not the App Store), so shelling out to `gh` is allowed
 
 ## Data sources
@@ -75,8 +76,10 @@ Each rule gets unit tests with fixture sessions in `CoreTests/Fixtures/`.
 
 ## Out of scope
 
-Jira integration, team or org-wide aggregation, Windows or Linux, any backend, telemetry.
+Jira integration, team or org-wide aggregation, Windows, a Linux desktop UI, any backend, telemetry.
 If a task seems to need one of these, stop and ask.
+
+A terminal command for Linux (Debian) is in scope (decision 2026-12-22). It uses the same `Core`.
 
 ## Code style
 
