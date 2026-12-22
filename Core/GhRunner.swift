@@ -111,7 +111,8 @@ enum GhRunner {
     let handle = pipe.fileHandleForReading
     #if os(Linux)
     Thread.detachNewThread {
-      while run.read(from: handle, isStandardError: isStandardError) {}
+      var isOpen = true
+      while isOpen { isOpen = run.read(from: handle, isStandardError: isStandardError) }
     }
     #else
     handle.readabilityHandler = { handle in

@@ -54,7 +54,7 @@ public struct DockerSync: Sendable {
 
   private static func executable() -> String? {
     let home = FileManager.default.homeDirectoryForCurrentUser
-    let root = URL(filePath: "/")
+    let root = URL(filePath: home.pathComponents[0])
     let directories = [
       root.appending(path: "opt/homebrew/bin"), root.appending(path: "usr/local/bin"),
       root.appending(path: "usr/bin"),
