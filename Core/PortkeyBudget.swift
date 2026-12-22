@@ -86,17 +86,35 @@ public enum PortkeyBudget {
     numberFormatter.numberStyle = .decimal
     numberFormatter.locale = locale
     // number(from:) is nil unless the whole text is a number, so "10abc" does not save as 10.
-    // On Linux it reads the leading number and ignores the rest, so the text is checked first.
+    // On Linux it reads the leading number and ignores the rest, so strictAmount reads the text there.
     #if os(Linux)
-    let parts = trimmedText.components(separatedBy: numberFormatter.decimalSeparator)
-    let wholePart = parts[0].replacingOccurrences(of: numberFormatter.groupingSeparator, with: "")
-    guard parts.count <= 2, ([wholePart] + parts.dropFirst()).allSatisfy({ $0.allSatisfy(\.isNumber) }) else { return .refused }
+    let parsedAmount = strictAmount(from: trimmedText, formatter: numberFormatter)
+    #else
+    let parsedAmount = numberFormatter.number(from: trimmedText)?.doubleValue
     #endif
-    guard let amount = numberFormatter.number(from: trimmedText)?.doubleValue, (0...maximumBudgetUSD).contains(amount) else {
+    guard let amount = parsedAmount, (0...maximumBudgetUSD).contains(amount) else {
       return .refused
     }
     return amount == 0 ? .noBudget : .budget(amount)
   }
+
+  #if os(Linux)
+  // Digits 0 to 9 only, with groups of three. Text that needs other rules is refused, never read as another amount.
+  private static func strictAmount(from text: String, formatter: NumberFormatter) -> Double? {
+    let isDigits = { (part: String) in part.allSatisfy { $0.isASCII && $0.isNumber } }
+    let parts = text.components(separatedBy: formatter.decimalSeparator)
+    // French groups with a narrow space, but people type a normal one.
+    let groupsWithSpaces = formatter.groupingSeparator.allSatisfy(\.isWhitespace)
+    let groups = parts[0].split(omittingEmptySubsequences: false) {
+      groupsWithSpaces ? $0.isWhitespace : String($0) == formatter.groupingSeparator
+    }.map(String.init)
+    guard parts.count <= 2, (groups + parts.dropFirst()).allSatisfy(isDigits) else { return nil }
+    if groups.count > 1 {
+      guard (1...3).contains(groups[0].count), groups.dropFirst().allSatisfy({ $0.count == 3 }) else { return nil }
+    }
+    return Double(groups.joined() + "." + (parts.count == 2 ? parts[1] : "0"))
+  }
+  #endif
 
   // Hidden with no Portkey request this cycle and no budget, so Copilot-only users see no change.
   public static func showsBlock(requestCount: Int, budgetUSD: Double?) -> Bool {

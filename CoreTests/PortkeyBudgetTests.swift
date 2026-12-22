@@ -113,6 +113,13 @@ private let portkeyNow = utcDate("2026-10-11T00:00:00Z")
   #expect(PortkeyBudget.entry(from: "10abc", locale: usLocale) == .refused)
   #expect(PortkeyBudget.entry(from: "50/month", locale: usLocale) == .refused)
   #expect(PortkeyBudget.entry(from: "12 USD", locale: usLocale) == .refused)
+  #expect(PortkeyBudget.entry(from: "10\u{BD}", locale: usLocale) == .refused)
+}
+
+@Test func budgetTextGroupingFollowsTheLocale() {
+  #expect(PortkeyBudget.entry(from: "10,,500", locale: usLocale) == .refused)
+  #expect(PortkeyBudget.entry(from: "1 234,50", locale: Locale(identifier: "fr_FR")) == .budget(1234.5))
+  #expect(PortkeyBudget.entry(from: "1.234,50", locale: Locale(identifier: "pt_BR")) == .budget(1234.5))
 }
 
 // A finite budget can still give more days than Int holds, which traps in Runway.wholeDaysLeft.

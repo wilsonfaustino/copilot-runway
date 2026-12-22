@@ -80,7 +80,7 @@ enum GhRunner {
 
   // Swift concurrency threads block most signals. On Linux a child inherits that mask, so SIGTERM and SIGINT
   // never reach it. An empty mask during the launch lets the time limit stop the tool.
-  private static func launch(_ process: Process) throws {
+  static func launch(_ process: Process) throws {
     #if os(Linux)
     var emptyMask = sigset_t()
     var callerMask = sigset_t()
@@ -89,6 +89,21 @@ enum GhRunner {
     defer { pthread_sigmask(SIG_SETMASK, &callerMask, nil) }
     #endif
     try process.run()
+  }
+
+  // Waits for output. Empty data is the end of the pipe.
+  // On Linux, availableData crashes the app when a signal interrupts the read, so this reads again instead.
+  static func readChunk(from handle: FileHandle) -> Data {
+    #if os(Linux)
+    var buffer = [UInt8](repeating: 0, count: 65_536)
+    while true {
+      let byteCount = read(handle.fileDescriptor, &buffer, buffer.count)
+      if byteCount >= 0 { return Data(buffer.prefix(byteCount)) }
+      if errno != EINTR { return Data() }
+    }
+    #else
+    handle.availableData
+    #endif
   }
 
   // On Linux, readabilityHandler can miss the end of the pipe when a tool exits fast, so a thread reads each pipe.
@@ -125,7 +140,7 @@ private final class RunState: Sendable {
 
   // Returns false at the end of the pipe, which is an empty chunk.
   func read(from handle: FileHandle, isStandardError: Bool) -> Bool {
-    let chunk = handle.availableData
+    let chunk = GhRunner.readChunk(from: handle)
     finishIfDone { fields in
       if chunk.isEmpty {
         fields.openPipeCount -= 1

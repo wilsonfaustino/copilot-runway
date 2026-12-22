@@ -145,11 +145,35 @@ private func makeHangingGh() throws -> URL {
   server.arguments = ["-I", "-c", script]
   let portPipe = Pipe()
   server.standardOutput = portPipe
-  try server.run()
+  try GhRunner.launch(server)
   defer { server.terminate() }
-  let port = String(decoding: portPipe.fileHandleForReading.availableData, as: UTF8.self).trimmingCharacters(in: .newlines)
+  let port = String(decoding: GhRunner.readChunk(from: portPipe.fileHandleForReading), as: UTF8.self).trimmingCharacters(in: .newlines)
   let session = CopilotUsageClient.makeSession()
   defer { session.finishTasksAndInvalidate() }
   let (_, response) = try await session.data(from: try #require(URL(string: "http://127.0.0.1:\(port)/start")))
   #expect((response as? HTTPURLResponse)?.statusCode == 302)
 }
+
+#if os(Linux)
+@Test func readContinuesAfterASignal() async throws {
+  var action = sigaction()
+  // No SA_RESTART, so the signal interrupts a blocked read.
+  action.__sigaction_handler.sa_handler = { _ in }
+  sigaction(SIGUSR1, &action, nil)
+  let pipe = Pipe()
+  let chunk = await withCheckedContinuation { (continuation: CheckedContinuation<Data, Never>) in
+    Thread.detachNewThread {
+      let reader = pthread_self()
+      Thread.detachNewThread {
+        // Time for the reader to block in read.
+        Thread.sleep(forTimeInterval: 0.2)
+        pthread_kill(reader, SIGUSR1)
+        Thread.sleep(forTimeInterval: 0.2)
+        pipe.fileHandleForWriting.write(Data("late".utf8))
+      }
+      continuation.resume(returning: GhRunner.readChunk(from: pipe.fileHandleForReading))
+    }
+  }
+  #expect(chunk == Data("late".utf8))
+}
+#endif

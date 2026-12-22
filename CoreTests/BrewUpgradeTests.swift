@@ -131,7 +131,7 @@ private func makeAppBundle(version: String?) throws -> URL {
   let sleeper = Process()
   sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
   sleeper.arguments = ["1"]
-  try sleeper.run()
+  try GhRunner.launch(sleeper)
   // open fails on a path that does not exist, so the script ends right after the wait loop.
   let output = try await GhRunner.run(
     path: "/bin/sh",
@@ -147,7 +147,7 @@ private func makeAppBundle(version: String?) throws -> URL {
   let sleeper = Process()
   sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
   sleeper.arguments = ["30"]
-  try sleeper.run()
+  try GhRunner.launch(sleeper)
   defer { sleeper.terminate() }
   let clock = ContinuousClock()
   let start = clock.now
