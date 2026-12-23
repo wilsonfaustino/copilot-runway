@@ -40,6 +40,14 @@ wait_for_release_run() {
 
 case "${1:-}" in
   upload)
+    : "${DEVELOPER_ID_IDENTITY:=$(git config --get runway.signingIdentity || true)}"
+    : "${NOTARY_KEYCHAIN_PROFILE:=$(git config --get runway.notaryProfile || true)}"
+    [[ -n "$DEVELOPER_ID_IDENTITY" ]] \
+      || fail "runway.signingIdentity is not set; ask the user for the value, then run: git config runway.signingIdentity '<identity>'"
+    [[ -n "$NOTARY_KEYCHAIN_PROFILE" ]] \
+      || fail "runway.notaryProfile is not set; ask the user for the value, then run: git config runway.notaryProfile '<profile>'"
+    export DEVELOPER_ID_IDENTITY NOTARY_KEYCHAIN_PROFILE
+
     [[ -z "$(git status --porcelain --untracked-files=all)" ]] || fail "the working tree is not clean"
     git switch -q main
     git merge -q --ff-only origin/main
@@ -52,12 +60,6 @@ case "${1:-}" in
     git push -q origin "refs/tags/$tag"
     echo "pushed $tag at $tag_commit"
     wait_for_release_run push
-
-    : "${DEVELOPER_ID_IDENTITY:=$(git config --get runway.signingIdentity || true)}"
-    : "${NOTARY_KEYCHAIN_PROFILE:=$(git config --get runway.notaryProfile || true)}"
-    [[ -n "$DEVELOPER_ID_IDENTITY" && -n "$NOTARY_KEYCHAIN_PROFILE" ]] \
-      || fail "ask the user to set runway.signingIdentity and runway.notaryProfile in the local git config"
-    export DEVELOPER_ID_IDENTITY NOTARY_KEYCHAIN_PROFILE
     ./scripts/upload-release.sh
     ;;
   check)
