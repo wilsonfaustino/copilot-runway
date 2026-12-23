@@ -34,7 +34,12 @@ public enum CopilotUsageError: Error, Equatable, Sendable {
 
   public var message: String {
     switch self {
-    case .ghNotFound: "GitHub CLI not found. Install it with: brew install gh"
+    case .ghNotFound:
+      #if os(Linux)
+      "GitHub CLI not found. Install it from https://cli.github.com"
+      #else
+      "GitHub CLI not found. Install it with: brew install gh"
+      #endif
     case .notLoggedIn: "Not logged in to GitHub. Run: gh auth login"
     case .network: "Cannot reach api.github.com. Check your connection."
     case .httpStatus(let statusCode): "GitHub returned HTTP \(statusCode)."

@@ -1,4 +1,4 @@
-import Core
+@testable import Core
 import Foundation
 import Testing
 
@@ -112,7 +112,11 @@ func premiumResponse(entitlement: Int, creditsUsed: Int, quotaRemaining: Double,
 }
 
 @Test func errorMessagesTellTheUserWhatToDo() {
+  #if os(Linux)
+  #expect(CopilotUsageError.ghNotFound.message == "GitHub CLI not found. Install it from https://cli.github.com")
+  #else
   #expect(CopilotUsageError.ghNotFound.message == "GitHub CLI not found. Install it with: brew install gh")
+  #endif
   #expect(CopilotUsageError.notLoggedIn.message == "Not logged in to GitHub. Run: gh auth login")
   #expect(CopilotUsageError.network.message == "Cannot reach api.github.com. Check your connection.")
   #expect(CopilotUsageError.httpStatus(503).message == "GitHub returned HTTP 503.")
@@ -146,4 +150,18 @@ func premiumResponse(entitlement: Int, creditsUsed: Int, quotaRemaining: Double,
   #expect(throws: CopilotUsageError.invalidResponse) {
     try CopilotUsageClient.usageResponse(from: Data(), statusCode: 304, etag: nil, previous: nil)
   }
+}
+
+@Test func findGhPrefersTheInstallFolders() {
+  #expect(CopilotUsageClient.findGh(searchPath: "/home/dev/bin") { _ in true } == "/opt/homebrew/bin/gh")
+}
+
+@Test func findGhFallsBackToThePath() {
+  let ghPath = CopilotUsageClient.findGh(searchPath: "/usr/games:/home/dev/bin") { $0 == "/home/dev/bin/gh" }
+  #expect(ghPath == "/home/dev/bin/gh")
+}
+
+@Test func findGhIgnoresRelativePathFolders() {
+  #expect(CopilotUsageClient.findGh(searchPath: ".::bin") { !$0.hasPrefix("/") } == nil)
+  #expect(CopilotUsageClient.findGh(searchPath: nil) { _ in false } == nil)
 }

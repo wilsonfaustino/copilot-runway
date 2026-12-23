@@ -22,7 +22,7 @@ credits spent per kind of task.
 ## Stack
 
 - The Xcode project (`CopilotRunway.xcodeproj`, JSON format `project.xcproj`, Xcode 27.2 or later) is committed and uses synchronized folders for `App`, `Core` and `CoreTests`.
-- `Package.swift` builds `Core` and `CoreTests` for Linux. `Core` must compile on macOS and Linux. The `linux` CI job checks this.
+- `Package.swift` builds `Core`, `CoreTests` and the `runway` terminal command (`CLI`) for Linux. `Core` must compile on macOS and Linux. The `linux` CI job checks this.
 - Not sandboxed (distributed via Homebrew cask, not the App Store), so shelling out to `gh` is allowed
 
 ## Data sources
