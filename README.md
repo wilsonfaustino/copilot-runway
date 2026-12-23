@@ -430,14 +430,26 @@ the two variables, the script stops before it builds. CI builds are ad-hoc signe
 ### Terminal command for Linux
 
 `runway` prints the same report as "Copy summary": credits used and left, average daily burn,
-projected run-out date, top models and top categories. It works on Debian 12, and also on a Mac.
-There is no package yet, so build it from source with [Swift 6.4](https://www.swift.org/install/linux/):
+projected run-out date, top models and top categories. It works on Debian 12 or later, and also on a Mac.
+
+Releases after 1.8.1 have a package for Debian on amd64. Download `copilot-runway_<version>_amd64.deb` from the
+[latest release](https://github.com/wilsonfaustino/copilot-runway/releases/latest), then:
+
+```sh
+sudo apt install ./copilot-runway_*_amd64.deb
+gh auth login
+runway
+```
+
+There is no apt repository, so to update, download and install the new package. To remove it, run
+`sudo apt remove copilot-runway`.
+
+On other processors, build it from source with [Swift 6.4](https://www.swift.org/install/linux/):
 
 ```sh
 sudo apt-get install libsqlite3-dev
 swift build -c release --product runway --static-swift-stdlib
 install -D "$(swift build -c release --show-bin-path)/runway" ~/.local/bin/runway
-runway
 ```
 
 It needs `gh`, logged in with `gh auth login`. It looks in the folders above, then in your `PATH`.
@@ -632,6 +644,7 @@ Core/                Pure logic: usage client, session parsers, prices, runway, 
 CoreTests/           Unit tests, with sample sessions in CoreTests/Fixtures/
 packaging/Casks/     Homebrew cask
 scripts/release.sh   Release build: ad-hoc signed zip in dist/
+scripts/build-deb.sh   Debian package of the terminal command in dist/
 scripts/upload-release.sh   Notarized build and upload to the draft release
 ```
 
@@ -673,6 +686,9 @@ in the same PR. Then:
    sha256. Then the `tap` job downloads the zip again, stops if its sha256
    differs from the one `verify` checked, and writes `version` and `sha256` into
    `Casks/copilot-runway.rb` of `wilsonfaustino/homebrew-tap`. The tap updates itself.
+4. The "Debian package" workflow also starts when you publish. It builds the `.deb`, installs and runs it on a
+   clean Debian, and adds it to the release some minutes later. It is separate from the release workflow, so
+   it cannot stop the Mac release. If it fails, re-run it.
 
 The tap step needs the repo secret `HOMEBREW_TAP_TOKEN`: a fine-grained token with contents
 write access to `homebrew-tap` only.
