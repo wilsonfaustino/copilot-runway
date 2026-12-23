@@ -6,12 +6,13 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
   deb:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -32,9 +33,24 @@ jobs:
             cat /tmp/stderr
             test "$status" -eq 1
             grep -q "gh auth login" /tmp/stderr'
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release'
+    needs: deb
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: deb
       - name: Add the package to the release
-        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG_NAME" "dist/copilot-runway_${TAG_NAME#v}_amd64.deb" --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG_NAME" "copilot-runway_${TAG_NAME#v}_amd64.deb" --clobber --repo "$GITHUB_REPOSITORY"

@@ -441,6 +441,7 @@ gh auth login
 runway
 ```
 
+`apt` also installs `gh`, unless you turned off recommended packages. Then run `sudo apt install gh`.
 There is no apt repository, so to update, download and install the new package. To remove it, run
 `sudo apt remove copilot-runway`.
 
