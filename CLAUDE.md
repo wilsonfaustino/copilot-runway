@@ -23,6 +23,7 @@ credits spent per kind of task.
 
 - The Xcode project (`CopilotRunway.xcodeproj`, JSON format `project.xcproj`, Xcode 27.2 or later) is committed and uses synchronized folders for `App`, `Core` and `CoreTests`.
 - `Package.swift` builds `Core`, `CoreTests` and the `runway` terminal command (`CLI`) for Linux. `Core` must compile on macOS and Linux. The `linux` CI job checks this.
+- `scripts/build-deb.sh` builds the Debian package of `runway`. `.github/workflows/deb.yml` tests it on each PR and adds it to a published release. It stays out of `release.yml`, because `scripts/finish-release.sh` fails when a job there fails.
 - Not sandboxed (distributed via Homebrew cask, not the App Store), so shelling out to `gh` is allowed
 
 ## Data sources
