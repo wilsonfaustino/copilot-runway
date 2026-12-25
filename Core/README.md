@@ -358,8 +358,8 @@ with `PriceTable`. Messages from models without a price and without billed credi
   remaining divided by the real fractional days until the reset, with no minimum, so the sign always
   agrees with `runOutDate` against the reset date. `nil` for unlimited plans, with no credits used or
   left, and at or after the reset. `RunwayInsight.headroomText` shows it as "N credits/day of
-  headroom" or "N credits/day over budget", on the second line under the popover runway figure and at
-  the end of the dashboard banner run-out sentences.
+  headroom" or "N credits/day over budget", on the second line under the popover runway figure and in
+  the `DashboardForecast` detail.
 - `ShareBreakdown`: the items of the By task, By model and By agent split bars, with whole-percent shares.
   `Credits.sharePercents(_:of:)` allocates them with the largest remainder method, so the shares of one
   breakdown add up to 100 (for example 34, 33 and 33 for three equal parts). On a tie the first item wins.
@@ -488,8 +488,7 @@ showing combined headroom. Unlimited plans and expired cycles have no projected 
   pruning, deleted Pi folders) look like quiet days, so the minimum also guards the "below" sentence.
 - `sentence(locale:)`: "Local credits through Oct 17 are 35% above the same days of last cycle.",
   "... 12% below ..." or, when the percent rounds to 0, "Local credits through Oct 17 are about the
-  same as last cycle." The day is the UTC day (`RunwayInsight.day`). `SessionCredits` keeps it as
-  `cycleComparisonSentence`.
+  same as last cycle." The day is the UTC day (`RunwayInsight.day`).
 - Prices load once per refresh and apply to both cycles, so the comparison is token volume at the
   current rates, not what GitHub billed.
 - The chart hides the line and its legend when the last cycle has 0 credits.

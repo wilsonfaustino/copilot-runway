@@ -18,8 +18,6 @@ public struct SessionCredits: Sendable {
   public let lowCacheSentences: [String]
   // Cost per edit turn and retry rate for the dashboard By model note. nil when no model qualifies.
   public let modelEfficiencyNote: String?
-  // byDay against the same days of previousByDay, for the Daily burn chart. nil without enough last cycle data.
-  public let cycleComparisonSentence: String?
   // Portkey messages in the cycle, in USD. Never part of the Copilot aggregates above.
   public let portkey: PortkeySpend
   // Portkey messages before cycleStart, read with the last cycle. For the combined last cycle line.
@@ -31,7 +29,7 @@ public struct SessionCredits: Sendable {
 
   public static let empty = SessionCredits(
     copilotTokens: .zero, byModel: [], byCategory: [], byModelAndCategory: [], bySource: [], byProject: [], bySession: [], byDay: [],
-    previousByDay: [], cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil, cycleComparisonSentence: nil,
+    previousByDay: [], cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil,
     portkey: PortkeySpend(records: []), previousPortkey: PortkeySpend(records: []), portkeyByProject: [], portkeySessions: [], warning: nil
   )
 
@@ -41,7 +39,7 @@ public struct SessionCredits: Sendable {
       copilotTokens: .zero, byModel: [], byCategory: [], byModelAndCategory: [], bySource: [], byProject: [], bySession: [],
       byDay: byDay.map { DailyCredits(day: $0.day, credits: 0) },
       previousByDay: previousByDay.map { DailyCredits(day: $0.day, credits: 0) },
-      cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil, cycleComparisonSentence: nil,
+      cacheHits: [], lowCacheSentences: [], modelEfficiencyNote: nil,
       portkey: portkey, previousPortkey: previousPortkey, portkeyByProject: portkeyByProject, portkeySessions: portkeySessions, warning: warning
     )
   }
@@ -163,8 +161,7 @@ public struct SessionCredits: Sendable {
     portkeyRecords: [PortkeyRecord] = [],
     cycleStart: Date,
     now: Date,
-    warning: String? = nil,
-    locale: Locale = .current
+    warning: String? = nil
   ) -> SessionCredits {
     let currentTurns = turns.compactMap { turn -> Turn? in
       var currentTurn = turn
@@ -197,7 +194,6 @@ public struct SessionCredits: Sendable {
       cacheHits: cacheHits,
       lowCacheSentences: CacheHit.lowSentences(cacheHits: cacheHits, prices: prices),
       modelEfficiencyNote: ModelEfficiency.note(ModelEfficiency.byModel(turns: currentTurns, prices: prices)),
-      cycleComparisonSentence: CycleComparison.compare(current: byDay, previous: previousByDay)?.sentence(locale: locale),
       portkey: PortkeySpend(records: currentPortkeyRecords),
       previousPortkey: PortkeySpend(records: portkeyRecords.filter { $0.timestamp < cycleStart }),
       portkeyByProject: ProjectName.portkeyProjects(records: currentPortkeyRecords),

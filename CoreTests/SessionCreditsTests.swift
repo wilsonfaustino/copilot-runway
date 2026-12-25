@@ -188,7 +188,6 @@ private func loadPiAndPortkeyCredits(ompFolder: String) -> SessionCredits {
   #expect(empty.cacheHits.isEmpty)
   #expect(empty.lowCacheSentences.isEmpty)
   #expect(empty.modelEfficiencyNote == nil)
-  #expect(empty.cycleComparisonSentence == nil)
   #expect(empty.portkey == PortkeySpend(records: []))
   #expect(empty.previousPortkey == PortkeySpend(records: []))
   #expect(empty.portkeyByProject.isEmpty)
@@ -206,7 +205,6 @@ private func loadPiAndPortkeyCredits(ompFolder: String) -> SessionCredits {
   #expect(withoutCopilot.cacheHits.isEmpty)
   #expect(withoutCopilot.lowCacheSentences.isEmpty)
   #expect(withoutCopilot.modelEfficiencyNote == nil)
-  #expect(withoutCopilot.cycleComparisonSentence == nil)
 }
 
 @Test func withoutCopilotKeepsTheDaysWithZeroCredits() {

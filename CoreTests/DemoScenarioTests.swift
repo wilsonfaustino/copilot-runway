@@ -140,14 +140,12 @@ func demoScenarioPreviousTurnsFallInsideTheLastCycle(name: DemoScenario.Name, la
   let sessionCredits = DemoScenario(name: .typical, now: demoNow).sessionCredits
   let comparison = try #require(CycleComparison.compare(current: sessionCredits.byDay, previous: sessionCredits.previousByDay))
   #expect((30...40).contains(comparison.percentDifference))
-  #expect(sessionCredits.cycleComparisonSentence?.contains("% above the same days of last cycle.") == true)
 }
 
 @Test func edgeUncategorizedDemoHasNoLastCycle() {
   let sessionCredits = DemoScenario(name: .edgeUncategorized, now: demoNow).sessionCredits
   #expect(!sessionCredits.byDay.isEmpty)
   #expect(sessionCredits.previousByDay.allSatisfy { $0.credits == 0 })
-  #expect(sessionCredits.cycleComparisonSentence == nil)
 }
 
 @Test func demoLaunchValueIsTheArgumentAfterDemo() {

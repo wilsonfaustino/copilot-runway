@@ -35,21 +35,12 @@ final class UsageStore {
   @ObservationIgnored private var dockerRequest: DockerRefresh?
   var modelCredits: [ModelCredits] { sessionCredits.byModel }
   var categoryCredits: [CategoryCredits] { sessionCredits.byCategory }
-  var modelCategoryCredits: [ModelCategoryCredits] { sessionCredits.byModelAndCategory }
-  var sourceCredits: [SourceCredits] { sessionCredits.bySource }
-  var projectCredits: [ProjectCredits] { sessionCredits.byProject }
-  var sessionSpends: [SessionSpend] { sessionCredits.bySession }
   var dailyCredits: [DailyCredits] { sessionCredits.byDay }
   var previousDailyCredits: [DailyCredits] { sessionCredits.previousByDay }
-  var cycleComparisonSentence: String? { sessionCredits.cycleComparisonSentence }
   var cacheHits: [ModelCacheHit] { sessionCredits.cacheHits }
-  var lowCacheSentences: [String] { sessionCredits.lowCacheSentences }
-  var modelEfficiencyNote: String? { sessionCredits.modelEfficiencyNote }
   var sessionsWarning: String? { sessionCredits.warning }
   var portkeySpend: PortkeySpend { sessionCredits.portkey }
   var previousPortkeySpend: PortkeySpend { sessionCredits.previousPortkey }
-  // USD per project. Kept in Portkey-only mode, which clears the Copilot data.
-  var portkeyByProject: [ProjectCredits] { sessionCredits.portkeyByProject }
   private(set) var copilotState = CopilotState.copilot
   // 0 or less counts as no budget.
   private(set) var portkeyBudgetUSD: Double?
