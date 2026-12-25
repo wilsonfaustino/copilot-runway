@@ -73,93 +73,7 @@ let usLocale = Locale(identifier: "en_US")
   #expect(sentence == "At this pace you run out on Oct 21, 11 days before the reset on Nov 1.")
 }
 
-@Test func topCategoryShareIsTheLargestCategory() {
-  let categoryCredits = [
-    CategoryCredits(category: .investigation, credits: 420),
-    CategoryCredits(category: .implementation, credits: 380),
-    CategoryCredits(category: .review, credits: 200),
-  ]
-  let topShare = RunwayInsight.topCategoryShare(categoryCredits: categoryCredits)
-  #expect(topShare?.category == .investigation)
-  #expect(topShare?.percent == 42)
-}
-
-@Test func topCategoryShareNeedsCredits() {
-  #expect(RunwayInsight.topCategoryShare(categoryCredits: []) == nil)
-  #expect(RunwayInsight.topCategoryShare(categoryCredits: [CategoryCredits(category: .review, credits: 0)]) == nil)
-}
-
-// Banner and popover sentences. makeUsage has 12000 credits, so 6000 used 10 days in runs out on 2026-10-21.
-
-@Test func bannerShowsErrorFirst() {
-  let banner = RunwayInsight.banner(
-    usage: makeUsage(creditsUsed: 6000), errorMessage: "Offline.", categoryCredits: [],
-    now: utcDate("2026-10-11T00:00:00Z"), locale: usLocale
-  )
-  #expect(banner.headline == "Offline.")
-  #expect(banner.detail == "The numbers below are from the last good refresh.")
-}
-
-@Test func bannerForUnlimitedPlanShowsCreditsUsed() {
-  let banner = RunwayInsight.banner(
-    usage: makeUsage(creditsUsed: 1500, entitlement: 0, isUnlimited: true), errorMessage: nil, categoryCredits: [],
-    now: utcDate("2026-10-11T00:00:00Z"), locale: usLocale
-  )
-  #expect(banner.headline == "Unlimited plan.")
-  #expect(banner.detail == "1,500 credits used this cycle.")
-}
-
-@Test func bannerForShortRunwayAddsTargetBurnAndTopCategory() {
-  let categoryCredits = [
-    CategoryCredits(category: .investigation, credits: 420),
-    CategoryCredits(category: .implementation, credits: 580),
-  ]
-  // 6000 credits left over 21 days is 285.7 a day, rounded down to 285.
-  let banner = RunwayInsight.banner(
-    usage: makeUsage(creditsUsed: 6000), errorMessage: nil, categoryCredits: categoryCredits,
-    now: utcDate("2026-10-11T00:00:00Z"), locale: usLocale
-  )
-  #expect(banner.headline == "At this pace you run out on Oct 21, 11 days before the reset on Nov 1.")
-  #expect(banner.detail == "To reach Nov 1, keep the burn under 285 credits/day. 314 credits/day over budget. Implementation turns use 58% of local credits.")
-}
-
-@Test func bannerForHealthyRunwayHasNoTargetBurnButHeadroom() {
-  let banner = RunwayInsight.banner(
-    usage: makeUsage(creditsUsed: 1000), errorMessage: nil, categoryCredits: [],
-    now: utcDate("2026-10-11T00:00:00Z"), locale: usLocale
-  )
-  #expect(banner.headline == "At this pace your credits last past the reset on Nov 1.")
-  #expect(banner.detail == "424 credits/day of headroom.")
-}
-
-@Test func bannerInOverageHasNoTargetBurn() {
-  // No credits are left, so the target burn is 0 and the banner gives no target.
-  let banner = RunwayInsight.banner(
-    usage: makeUsage(creditsUsed: 12500), errorMessage: nil, categoryCredits: [],
-    now: utcDate("2026-10-21T00:00:00Z"), locale: usLocale
-  )
-  #expect(banner.headline == "At this pace you run out on Oct 21, 11 days before the reset on Nov 1.")
-  #expect(banner.detail == "")
-}
-
-@Test func bannerWithNoBurnShowsResetDate() {
-  let banner = RunwayInsight.banner(
-    usage: makeUsage(creditsUsed: 0), errorMessage: nil,
-    categoryCredits: [CategoryCredits(category: .review, credits: 10)],
-    now: utcDate("2026-10-11T00:00:00Z"), locale: usLocale
-  )
-  #expect(banner.headline == "No credits used yet this cycle.")
-  #expect(banner.detail == "Resets Nov 1. Review turns use 100% of local credits.")
-}
-
-@Test func bannerAfterResetFallsBackToResetDate() {
-  let banner = RunwayInsight.banner(
-    usage: makeUsage(creditsUsed: 6000), errorMessage: nil, categoryCredits: [],
-    now: utcDate("2026-11-02T00:00:00Z"), locale: usLocale
-  )
-  #expect(banner.headline == "No credits used yet this cycle.")
-  #expect(banner.detail == "Resets Nov 1.")
-}
+// Popover sentences. makeUsage has 12000 credits, so 6000 used 10 days in runs out on 2026-10-21.
 
 @Test func popoverSentenceShowsRunOut() {
   let sentence = RunwayInsight.popoverSentence(
@@ -302,11 +216,6 @@ let usLocale = Locale(identifier: "en_US")
   #expect(text == "667 credits/workday over budget")
 }
 
-@Test func bannerTargetUsesWorkdays() {
-  let banner = RunwayInsight.banner(usage: makeUsage(creditsUsed: 7000), errorMessage: nil, categoryCredits: [], now: utcDate("2026-10-11T00:00:00Z"), locale: usLocale, days: utcWorkdays)
-  #expect(banner.detail.hasPrefix("To reach Nov 1, keep the burn under 333 credits/workday. 667 credits/workday over budget."))
-}
-
 @Test func runOutSentenceCountsWorkdaysBeforeResetInWorkdayMode() {
   // The run-out is Sat Oct 17 00:00, and the gap to Nov 1 has 10 workdays.
   let sentence = RunwayInsight.runOutSentence(
@@ -409,39 +318,6 @@ private func combinedInsightBudget(copilotUsed: Double = 10216, portkeySpent: Do
   #expect(
     RunwayInsight.popoverSentence(usage: combined.usage, now: combinedInsightNow, locale: usLocale, unit: .usd)
       == "Nothing spent yet.")
-}
-
-@Test func combinedBannerUsesUSDAndNamesEachProviderAverage() throws {
-  let combined = try combinedInsightBudget()
-  let banner = RunwayInsight.banner(
-    usage: makeUsage(creditsUsed: 10216), errorMessage: nil, categoryCredits: [], now: combinedInsightNow,
-    locale: usLocale, combined: combined)
-  // 88.58 USD left at 7.68 USD/day: 11.5 days, run-out Nov 27. Needed: 88.58 / 15.5 days = 5.71 USD/day.
-  #expect(banner.headline == "At this pace you run out on Nov 27, 4 days before the reset on Dec 1.")
-  #expect(
-    banner.detail
-      == "To reach Dec 1, keep the burn under $5.71/day. $1.97/day over budget. "
-      + "Copilot averages $7.05/day and Portkey $0.64/day.")
-}
-
-@Test func combinedBannerWithNothingSpent() throws {
-  let combined = try combinedInsightBudget(copilotUsed: 0, portkeySpent: 0)
-  let banner = RunwayInsight.banner(
-    usage: makeUsage(creditsUsed: 0), errorMessage: nil, categoryCredits: [], now: combinedInsightNow,
-    locale: usLocale, combined: combined)
-  #expect(banner.headline == "Nothing spent yet this cycle.")
-  #expect(banner.detail == "Resets Dec 1.")
-}
-
-// Copilot alone runs short ($20 of $150 left), but an unused $150 Portkey budget makes the combined budget last.
-@Test func combinedBannerThatLastsNamesTheCombinedBudget() throws {
-  let copilot = QuotaUsage(
-    creditsUsed: 13000, entitlement: 15000, creditsRemaining: 2000, percentRemaining: 13.3333,
-    isUnlimited: false, resetDate: combinedInsightReset)
-  let combined = try #require(CombinedBudget.make(copilot: copilot, portkeySpentUSD: 0, portkeyBudgetUSD: 150))
-  let banner = RunwayInsight.banner(
-    usage: copilot, errorMessage: nil, categoryCredits: [], now: combinedInsightNow, locale: usLocale, combined: combined)
-  #expect(banner.headline == "At this pace your combined budget lasts past the reset on Dec 1.")
 }
 
 @Test func portkeyOnlyBannerNoBudget() {

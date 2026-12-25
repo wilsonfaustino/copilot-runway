@@ -7,7 +7,6 @@ enum Theme {
     static let bar: CGFloat = 3
     static let control: CGFloat = 8
     static let card: CGFloat = 10
-    static let panel: CGFloat = 14
   }
 
   enum Spacing {

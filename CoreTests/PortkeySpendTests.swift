@@ -148,7 +148,6 @@ private func expectUSD(_ actual: Double, _ expected: Double, sourceLocation: Sou
   #expect(withPortkey.cacheHits == withoutPortkey.cacheHits)
   #expect(withPortkey.lowCacheSentences == withoutPortkey.lowCacheSentences)
   #expect(withPortkey.modelEfficiencyNote == withoutPortkey.modelEfficiencyNote)
-  #expect(withPortkey.cycleComparisonSentence == withoutPortkey.cycleComparisonSentence)
   #expect(withPortkey.warning == withoutPortkey.warning)
 }
 

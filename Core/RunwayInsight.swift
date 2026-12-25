@@ -107,62 +107,6 @@ public enum RunwayInsight {
     return headroom >= 0 ? "\(amountText)/\(dayWord) of headroom" : "\(amountText)/\(dayWord) over budget"
   }
 
-  // The category with the most local credits and its rounded share of them. nil when no category has credits.
-  public static func topCategoryShare(categoryCredits: [CategoryCredits]) -> (category: TaskCategory, percent: Int)? {
-    let total = categoryCredits.reduce(0) { $0 + $1.credits }
-    guard total > 0, let top = categoryCredits.max(by: { $0.credits < $1.credits }) else { return nil }
-    return (top.category, Credits.sharePercent(top.credits, of: total))
-  }
-
-  // The dashboard banner. The headline names the state, the detail adds what to do next and the top category.
-  // A past cycle with credits used has no run-out sentence, so it falls through to the reset sentence.
-  // With a combined budget the run-out, target burn and headroom count its US dollars, and one more sentence
-  // gives the average burn of Copilot and of Portkey, so the user sees which one to cut.
-  public static func banner(
-    usage: QuotaUsage,
-    errorMessage: String?,
-    categoryCredits: [CategoryCredits],
-    now: Date,
-    locale: Locale = .current,
-    days: RunwayDays = .calendar,
-    combined: CombinedBudget? = nil
-  ) -> (headline: String, detail: String) {
-    var detailSentences: [String] = []
-    let headline: String
-    let budgetUsage = combined?.usage ?? usage
-    let unit: BudgetUnit = combined == nil ? .credits : .usd
-    if let errorMessage {
-      headline = errorMessage
-      detailSentences.append("The numbers below are from the last good refresh.")
-    } else if usage.isUnlimited {
-      headline = "Unlimited plan."
-      detailSentences.append("\(Credits.formatted(usage.creditsUsed, locale: locale)) credits used this cycle.")
-    } else if let runOutSentence = runOutSentence(
-      usage: budgetUsage, now: now, locale: locale, days: days,
-      lastsText: combined == nil ? "your credits last" : "your combined budget lasts", runsOutText: "you run out")
-    {
-      headline = runOutSentence
-      if let runOutDate = Runway.runOutDate(usage: budgetUsage, now: now, days: days), runOutDate < budgetUsage.resetDate,
-        let targetText = targetBurnText(usage: budgetUsage, now: now, locale: locale, days: days, unit: unit)
-      {
-        detailSentences.append("To reach \(day(budgetUsage.resetDate, locale: locale)), keep the burn under \(targetText).")
-      }
-      if let headroomText = headroomText(usage: budgetUsage, now: now, locale: locale, days: days, unit: unit) {
-        detailSentences.append("\(headroomText).")
-      }
-      if let combined {
-        detailSentences.append(providerAveragesSentence(combined: combined, now: now, locale: locale, days: days))
-      }
-    } else {
-      headline = combined == nil ? "No credits used yet this cycle." : "Nothing spent yet this cycle."
-      detailSentences.append("Resets \(day(budgetUsage.resetDate, locale: locale)).")
-    }
-    if let topShare = topCategoryShare(categoryCredits: categoryCredits) {
-      detailSentences.append("\(topShare.category.displayName) turns use \(topShare.percent)% of local credits.")
-    }
-    return (headline, detailSentences.joined(separator: " "))
-  }
-
   // Rounded down (whole credits, or cents), so the burn stays under the target. A target of 0 is not a useful
   // instruction, so it gives nil.
   static func targetBurnText(
@@ -177,19 +121,6 @@ public enum RunwayInsight {
       let targetUSD = (requiredBurn * 100).rounded(.down) / 100
       return targetUSD > 0 ? "\(PortkeySpend.formatted(targetUSD, locale: locale))/\(days.dayWord())" : nil
     }
-  }
-
-  // For example "Copilot averages $7.05/day and Portkey $0.64/day."
-  private static func providerAveragesSentence(
-    combined: CombinedBudget, now: Date, locale: Locale, days: RunwayDays
-  ) -> String {
-    let spentUSD = combined.amountsUSD(mode: .spent)
-    let resetDate = combined.usage.resetDate
-    let copilotBurn = Runway.averageDailyBurn(credits: spentUSD.copilot, resetDate: resetDate, now: now, days: days)
-    let portkeyBurn = Runway.averageDailyBurn(credits: spentUSD.portkey, resetDate: resetDate, now: now, days: days)
-    let dayWord = days.dayWord()
-    return "Copilot averages \(PortkeySpend.formatted(copilotBurn, locale: locale))/\(dayWord) "
-      + "and Portkey \(PortkeySpend.formatted(portkeyBurn, locale: locale))/\(dayWord)."
   }
 
   // The lines under the popover runway figure. Each line must fit about 30 characters next to the ring,

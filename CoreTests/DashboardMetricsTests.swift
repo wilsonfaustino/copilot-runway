@@ -41,6 +41,17 @@ private let locale = Locale(identifier: "en_US")
   }
 }
 
+@Test func creditTargetRoundsDownAndCountsWorkdays() {
+  // 6000 credits left over 21 days is 285.7 a day.
+  let calendarForecast = DashboardForecast(
+    name: "Copilot", usage: makeUsage(creditsUsed: 6000), unit: .credits, now: now, days: .calendar, locale: locale)
+  #expect(calendarForecast.detail == "Stay under 285 credits/day to reach Nov 1.")
+  // 5000 credits left over 15 workdays is 333.3 a workday.
+  let workdayForecast = DashboardForecast(
+    name: "Copilot", usage: makeUsage(creditsUsed: 7000), unit: .credits, now: now, days: utcWorkdays, locale: locale)
+  #expect(workdayForecast.detail == "Stay under 333 credits/workday to reach Nov 1.")
+}
+
 @Test func cumulativeTotalsStayLocalAndSeparateAcrossUnequalCycles() {
   let daily = [
     BurnSeries.Day(day: now, copilot: 1, portkey: 2),

@@ -163,23 +163,6 @@ private let splitNow = utcDate("2026-10-04T12:00:00Z")
   // 40 + 25 + 8 credits before Oct 1, 30 + 12 + 5 from Oct 1.
   #expect(abs(previousTotal - 73) < 1e-9)
   #expect(abs(currentTotal - 47) < 1e-9)
-  // 3 active last cycle days, so no sentence.
-  #expect(sessionCredits.cycleComparisonSentence == nil)
-}
-
-@Test func enoughLastCycleDaysGiveTheComparisonSentence() {
-  let previousTurns = (1...6).map { day in
-    splitTurn(at: "2026-09-0\(day)T09:00:00Z", records: [("gpt-6-luna", "2026-09-0\(day)T09:01:00Z", 10)])
-  }
-  let currentTurns = (1...5).map { day in
-    splitTurn(at: "2026-10-0\(day)T09:00:00Z", records: [("gpt-6-luna", "2026-10-0\(day)T09:01:00Z", 15)])
-  }
-  let sessionCredits = SessionCredits.aggregate(
-    turns: previousTurns + currentTurns, prices: splitPrices, cycleStart: fixtureCycleStart, now: utcDate("2026-10-06T08:00:00Z"),
-    locale: comparisonLocale
-  )
-  // Oct 1 to 5: 75 credits against Sep 1 to 5: 50 credits.
-  #expect(sessionCredits.cycleComparisonSentence == "Local credits through Oct 5 are 50% above the same days of last cycle.")
 }
 
 @Test func loadReadsTheLastCycleFromPiSessions() throws {
